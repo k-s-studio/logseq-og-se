@@ -944,9 +944,150 @@
           :checked selected}]
         label])]))
 
-(rum/defcs tippy < rum/reactive
+(def ^:private hover-grace-ms
+  "How long the pointer may be off a hover tooltip and its trigger before it hides."
+  200)
+
+(defn- in-hover-area?
+  "Whether `node` is part of `trigger`, of its tooltip, or of a tooltip opened from
+   within that one. Tooltips are appended to the body, so the way from a tooltip
+   back to its trigger is the latter's `aria-describedby`."
+  [^js trigger node]
+  (loop [^js node node]
+    (cond
+      (nil? node) false
+      (.contains trigger node) true
+      :else (recur (when-let [^js popper (.closest node ".tippy-popper")]
+                     (js/document.querySelector
+                      (str "[aria-describedby=\"" (.-id popper) "\"]")))))))
+
+(defn- listen!
+  "Adds the `[event handler capture?]` listeners to `target`. Returns the function
+   which removes them."
+  [^js target listeners]
+  (doseq [[event handler capture?] listeners]
+    (.addEventListener target event handler (boolean capture?)))
+  (fn []
+    (doseq [[event handler capture?] listeners]
+      (.removeEventListener target event handler (boolean capture?)))))
+
+(defn- pointer-position
+  [^js e]
+  [(.-clientX e) (.-clientY e)])
+
+(defn- pointer-on?
+  "Whether the pointer at `[x y]` is on `el`, with nothing covering it there."
+  [^js el [x y]]
+  (some->> (js/document.elementFromPoint x y) (.contains el)))
+
+(defn- follow-hover!
+  "Follows the pointer while the tooltip of the trigger in `el` is open, and calls
+   `close!` once it has to hide: after the pointer has been off the hover area for
+   `hover-grace-ms`, or at once when scrolling takes the trigger from under it. The
+   latter is needed because a tooltip follows its scrolled trigger and may end up
+   under the pointer. Returns the function which stops following."
+  [^js el *pointer close!]
+  (let [*timer (atom nil)
+        stay! (fn []
+                (some-> @*timer js/clearTimeout)
+                (reset! *timer nil))
+        close-later! (fn []
+                       (when-not @*timer
+                         (reset! *timer (js/setTimeout close! hover-grace-ms))))
+        ;; also fires for whatever scrolls or appears under a resting pointer
+        on-over (fn [^js e]
+                  (if (in-hover-area? el (.-target e))
+                    (stay!)
+                    (close-later!)))
+        on-out (fn [^js e]
+                 ;; the pointer left the window
+                 (when-not (.-relatedTarget e)
+                   (close-later!)))
+        on-move (fn [e]
+                  (reset! *pointer (pointer-position e)))
+        on-scroll (fn [^js e]
+                    (when (and (.contains (.-target e) el)
+                               (not (pointer-on? el @*pointer)))
+                      (close!)))
+        unlisten! (listen! js/document [["mouseover" on-over true]
+                                        ["mouseout" on-out true]
+                                        ["mousemove" on-move true]
+                                        ["scroll" on-scroll true]])]
+    (fn []
+      (stay!)
+      (unlisten!))))
+
+(rum/defc hover-intent
+  "Decides when a hover tooltip inside it shows and hides, in place of react-tippy:
+   the native `mouseenter` and `mouseleave` of the trigger are held back from it.
+
+   react-tippy times the show delay from `mouseenter`, which also fires for whatever
+   scrolls under a resting pointer, and keeps that timer running until the next
+   `mousemove`. Here `mouseenter` is replayed only if the pointer was moved onto the
+   trigger and is still on it `delay-ms` later.
+
+   It also only hides an interactive tooltip upon a `mousemove`, so one whose trigger
+   was scrolled away stays open. Here `hide!` is called as `follow-hover!` decides."
+  [delay-ms hide! child]
+  (let [*el (rum/use-ref nil)]
+    (rum/use-effect!
+     (fn []
+       (let [^js el (rum/deref *el)
+             *show-timer (atom nil)
+             *pointer (atom nil)
+             *shown? (atom false)
+             *unfollow (atom nil)
+             cancel-show! (fn []
+                            (some-> @*show-timer js/clearTimeout)
+                            (reset! *show-timer nil))
+             unfollow! (fn []
+                         (when-let [f @*unfollow]
+                           (reset! *unfollow nil)
+                           (f)))
+             close! (fn []
+                      (unfollow!)
+                      (reset! *shown? false)
+                      (hide!))
+             show! (fn []
+                     (reset! *show-timer nil)
+                     ;; unless scrolled away, or covered by another tooltip
+                     (when (pointer-on? el @*pointer)
+                       (reset! *shown? true)
+                       (unfollow!)
+                       (reset! *unfollow (follow-hover! el *pointer close!))
+                       (some-> (.-firstElementChild el)
+                               (.dispatchEvent (js/MouseEvent. "mouseenter")))))
+             hold-back (fn [^js e]
+                         (when (and (.-isTrusted e)
+                                    (identical? (.-target e) (.-firstElementChild el)))
+                           (.stopPropagation e)))
+             on-move (fn [e]
+                       (reset! *pointer (pointer-position e))
+                       (when-not (or @*show-timer @*shown?)
+                         (reset! *show-timer (js/setTimeout show! delay-ms))))
+             on-leave (fn [^js e]
+                        (when (identical? (.-target e) el)
+                          (cancel-show!)
+                          (reset! *shown? false)))
+             unlisten! (listen! el [["mouseenter" hold-back true]
+                                    ["mouseleave" hold-back true]
+                                    ["mousemove" on-move]
+                                    ["mouseleave" on-leave]])]
+         (fn []
+           (cancel-show!)
+           (unfollow!)
+           (unlisten!))))
+     [delay-ms])
+    [:span {:ref *el :style {:display "contents"}} child]))
+
+(rum/defcs tippy
+  "Options besides react-tippy's own:
+   - `:hover-delay`: show only after the pointer has been moved onto the child and
+     rested there for this many milliseconds, and hide shortly after it is gone,
+     see `hover-intent`."
+  < rum/reactive
   (rum/local false ::mounted?)
-  [state {:keys [fixed-position? open? in-editor? html] :as opts} child]
+  [state {:keys [fixed-position? open? in-editor? html hover-delay] :as opts} child]
   (let [*mounted? (::mounted? state)
         manual (not= open? nil)
         edit-id (ffirst (state/sub :editor/editing?))
@@ -960,36 +1101,39 @@
                          ;; editing in non-preview containers or scrolling
                          (not (util/rec-get-tippy-container editing-node))
                          (or editing? scrolling?))
-                    (not (state/enable-tooltip?))))]
-    (Tippy (->
-            (merge {:arrow true
-                    :sticky true
-                    :delay 600
-                    :theme "customized"
-                    :disabled disabled?
-                    :unmountHTMLWhenHide true
-                    :open (if disabled? false open?)
-                    :trigger (if manual "manual" "mouseenter focus")
-                    ;; See https://github.com/tvkhoa/react-tippy/issues/13
-                    :popperOptions {:modifiers {:flip {:enabled (not fixed-position?)}
-                                                :hide {:enabled false}
-                                                :preventOverflow {:enabled false}}}
-                    :onShow #(reset! *mounted? true)
-                    :onHide #(reset! *mounted? false)}
-                   opts)
-            (assoc :html (or
-                          (when open?
-                            (try
-                              (when html
-                                (if (fn? html)
-                                  (html)
-                                  [:div.px-2.py-1
-                                   html]))
-                              (catch :default e
-                                (log/error :exception e)
-                                [:div])))
-                          [:div {:key "tippy"} ""])))
-           (rum/fragment {:key "tippy-children"} child))))
+                    (not (state/enable-tooltip?))))
+        tooltip (Tippy (->
+                        (merge {:arrow true
+                                :sticky true
+                                :delay 600
+                                :theme (if hover-delay "customized hover-bridge" "customized")
+                                :disabled disabled?
+                                :unmountHTMLWhenHide true
+                                :open (if disabled? false open?)
+                                :trigger (if manual "manual" "mouseenter focus")
+                                ;; See https://github.com/tvkhoa/react-tippy/issues/13
+                                :popperOptions {:modifiers {:flip {:enabled (not fixed-position?)}
+                                                            :hide {:enabled false}
+                                                            :preventOverflow {:enabled false}}}
+                                :onShow #(reset! *mounted? true)
+                                :onHide #(reset! *mounted? false)}
+                               (dissoc opts :hover-delay))
+                        (assoc :html (or
+                                      (when open?
+                                        (try
+                                          (when html
+                                            (if (fn? html)
+                                              (html)
+                                              [:div.px-2.py-1
+                                               html]))
+                                          (catch :default e
+                                            (log/error :exception e)
+                                            [:div])))
+                                      [:div {:key "tippy"} ""])))
+                       (rum/fragment {:key "tippy-children"} child))]
+    (if hover-delay
+      (hover-intent hover-delay #(reset! *mounted? false) tooltip)
+      tooltip)))
 
 (rum/defcs slider < rum/reactive
   {:init (fn [state]
