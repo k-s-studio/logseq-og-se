@@ -961,6 +961,62 @@
                      (js/document.querySelector
                       (str "[aria-describedby=\"" (.-id popper) "\"]")))))))
 
+(defn- listen!
+  "Adds the `[event handler capture?]` listeners to `target`. Returns the function
+   which removes them."
+  [^js target listeners]
+  (doseq [[event handler capture?] listeners]
+    (.addEventListener target event handler (boolean capture?)))
+  (fn []
+    (doseq [[event handler capture?] listeners]
+      (.removeEventListener target event handler (boolean capture?)))))
+
+(defn- pointer-position
+  [^js e]
+  [(.-clientX e) (.-clientY e)])
+
+(defn- pointer-on?
+  "Whether the pointer at `[x y]` is on `el`, with nothing covering it there."
+  [^js el [x y]]
+  (some->> (js/document.elementFromPoint x y) (.contains el)))
+
+(defn- follow-hover!
+  "Follows the pointer while the tooltip of the trigger in `el` is open, and calls
+   `close!` once it has to hide: after the pointer has been off the hover area for
+   `hover-grace-ms`, or at once when scrolling takes the trigger from under it. The
+   latter is needed because a tooltip follows its scrolled trigger and may end up
+   under the pointer. Returns the function which stops following."
+  [^js el *pointer close!]
+  (let [*timer (atom nil)
+        stay! (fn []
+                (some-> @*timer js/clearTimeout)
+                (reset! *timer nil))
+        close-later! (fn []
+                       (when-not @*timer
+                         (reset! *timer (js/setTimeout close! hover-grace-ms))))
+        ;; also fires for whatever scrolls or appears under a resting pointer
+        on-over (fn [^js e]
+                  (if (in-hover-area? el (.-target e))
+                    (stay!)
+                    (close-later!)))
+        on-out (fn [^js e]
+                 ;; the pointer left the window
+                 (when-not (.-relatedTarget e)
+                   (close-later!)))
+        on-move (fn [e]
+                  (reset! *pointer (pointer-position e)))
+        on-scroll (fn [^js e]
+                    (when (and (.contains (.-target e) el)
+                               (not (pointer-on? el @*pointer)))
+                      (close!)))
+        unlisten! (listen! js/document [["mouseover" on-over true]
+                                        ["mouseout" on-out true]
+                                        ["mousemove" on-move true]
+                                        ["scroll" on-scroll true]])]
+    (fn []
+      (stay!)
+      (unlisten!))))
+
 (rum/defc hover-intent
   "Decides when a hover tooltip inside it shows and hides, in place of react-tippy:
    the native `mouseenter` and `mouseleave` of the trigger are held back from it.
@@ -971,96 +1027,56 @@
    trigger and is still on it `delay-ms` later.
 
    It also only hides an interactive tooltip upon a `mousemove`, so one whose trigger
-   was scrolled away stays open. Here `hide!` is called once the pointer has been off
-   the hover area for `hover-grace-ms`, or at once when scrolling takes the trigger
-   from under the pointer."
+   was scrolled away stays open. Here `hide!` is called as `follow-hover!` decides."
   [delay-ms hide! child]
   (let [*el (rum/use-ref nil)]
     (rum/use-effect!
      (fn []
        (let [^js el (rum/deref *el)
              *show-timer (atom nil)
-             *hide-timer (atom nil)
              *pointer (atom nil)
              *shown? (atom false)
-             clear! (fn [*timer]
-                      (some-> @*timer js/clearTimeout)
-                      (reset! *timer nil))
-             track! (fn [^js e]
-                      (reset! *pointer [(.-clientX e) (.-clientY e)]))
-             on-trigger? (fn []
-                           (let [[x y] @*pointer]
-                             (some->> (js/document.elementFromPoint x y) (.contains el))))
-             ;; `watch!` and `unwatch!` follow the pointer while the tooltip is open
-             *unwatch (atom nil)
-             unwatch! (fn []
-                        (clear! *hide-timer)
-                        (when-let [f @*unwatch]
-                          (reset! *unwatch nil)
-                          (f)))
+             *unfollow (atom nil)
+             cancel-show! (fn []
+                            (some-> @*show-timer js/clearTimeout)
+                            (reset! *show-timer nil))
+             unfollow! (fn []
+                         (when-let [f @*unfollow]
+                           (reset! *unfollow nil)
+                           (f)))
              close! (fn []
-                      (unwatch!)
+                      (unfollow!)
                       (reset! *shown? false)
                       (hide!))
-             hide-later! (fn []
-                           (when-not @*hide-timer
-                             (reset! *hide-timer (js/setTimeout close! hover-grace-ms))))
-             ;; also fires for whatever scrolls or appears under a resting pointer
-             on-over (fn [^js e]
-                       (if (in-hover-area? el (.-target e))
-                         (clear! *hide-timer)
-                         (hide-later!)))
-             on-out (fn [^js e]
-                      ;; the pointer left the window
-                      (when-not (.-relatedTarget e)
-                        (hide-later!)))
-             ;; The tooltip follows a scrolled trigger and may end up under the
-             ;; pointer, so `on-over` alone would keep it open
-             on-scroll (fn [^js e]
-                         (when (and (.contains (.-target e) el) (not (on-trigger?)))
-                           (close!)))
-             watch! (fn []
-                      (unwatch!)
-                      (let [listeners [["mouseover" on-over]
-                                       ["mouseout" on-out]
-                                       ["mousemove" track!]
-                                       ["scroll" on-scroll]]]
-                        (doseq [[event f] listeners]
-                          (.addEventListener js/document event f true))
-                        (reset! *unwatch
-                                #(doseq [[event f] listeners]
-                                   (.removeEventListener js/document event f true)))))
              show! (fn []
                      (reset! *show-timer nil)
                      ;; unless scrolled away, or covered by another tooltip
-                     (when (on-trigger?)
+                     (when (pointer-on? el @*pointer)
                        (reset! *shown? true)
-                       (watch!)
+                       (unfollow!)
+                       (reset! *unfollow (follow-hover! el *pointer close!))
                        (some-> (.-firstElementChild el)
                                (.dispatchEvent (js/MouseEvent. "mouseenter")))))
              hold-back (fn [^js e]
                          (when (and (.-isTrusted e)
                                     (identical? (.-target e) (.-firstElementChild el)))
                            (.stopPropagation e)))
-             on-move (fn [^js e]
-                       (track! e)
+             on-move (fn [e]
+                       (reset! *pointer (pointer-position e))
                        (when-not (or @*show-timer @*shown?)
                          (reset! *show-timer (js/setTimeout show! delay-ms))))
              on-leave (fn [^js e]
                         (when (identical? (.-target e) el)
-                          (clear! *show-timer)
-                          (reset! *shown? false)))]
-         (.addEventListener el "mouseenter" hold-back true)
-         (.addEventListener el "mouseleave" hold-back true)
-         (.addEventListener el "mousemove" on-move)
-         (.addEventListener el "mouseleave" on-leave)
+                          (cancel-show!)
+                          (reset! *shown? false)))
+             unlisten! (listen! el [["mouseenter" hold-back true]
+                                    ["mouseleave" hold-back true]
+                                    ["mousemove" on-move]
+                                    ["mouseleave" on-leave]])]
          (fn []
-           (clear! *show-timer)
-           (unwatch!)
-           (.removeEventListener el "mouseenter" hold-back true)
-           (.removeEventListener el "mouseleave" hold-back true)
-           (.removeEventListener el "mousemove" on-move)
-           (.removeEventListener el "mouseleave" on-leave))))
+           (cancel-show!)
+           (unfollow!)
+           (unlisten!))))
      [delay-ms])
     [:span {:ref *el :style {:display "contents"}} child]))
 
