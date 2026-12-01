@@ -117,7 +117,11 @@
   (is (= {:name "book" :file "pages/book.md" :tags [] :aliases ["books"]}
          (dissoc (first (:pages (mcp/page-list {:query "book"}))) :updatedAt)))
   (is (= ["book"]
-         (:tags (first (:pages (mcp/page-list {:query "tagged"})))))))
+         (:tags (first (:pages (mcp/page-list {:query "tagged"}))))))
+  (testing "a file modified on disk later than any edit in Logseq comes first"
+    (db/set-file-last-modified-at! test-helper/test-db "pages/beta.md" (js/Date. "2099-01-01T00:00:00Z"))
+    (is (= {:name "beta" :updatedAt "2099-01-01T00:00:00.000Z"}
+           (select-keys (first (:pages (mcp/page-list {}))) [:name :updatedAt])))))
 
 (deftest journal-by-date
   (load-graph!)

@@ -68,7 +68,7 @@
     (p/let [^js result (ipc/ipc :gitBinding repo)
             ref (some-> result (aget "ref"))]
       (when ref
-        {:repo (aget result "repo-path")
+        {:repo (some-> (aget result "repo-path") (string/replace "\\" "/"))
          :ref (str git-ref-namespace ref)}))))
 
 (defn <graph-info
@@ -249,6 +249,17 @@
        (sort)
        (vec)))
 
+(defn- updated-ms
+  "Latest of the file's modified time, which Logseq records on its own writes
+  and when the watcher sees an edit on disk, and the page's updated-at, which
+  only edits in Logseq move"
+  [page]
+  (let [times (->> [(some-> (:file/last-modified-at (:block/file page)) (js/Date.) (.getTime))
+                    (:block/updated-at page)]
+                   (filter #(and (number? %) (not (js/isNaN %)))))]
+    (when (seq times)
+      (apply max times))))
+
 (defn page-list
   "Pages that have a file, most recently updated first. `query` keeps those
   whose name or an alias contains it, ignoring case."
@@ -268,14 +279,14 @@
                  (map #(db/entity repo %))
                  (filter #(or includeJournals (not (:block/journal? %))))
                  (filter match?)
-                 (sort-by (juxt #(- (or (:block/updated-at %) 0)) :block/name))
-                 (mapv (fn [page]
+                 (map #(vector % (updated-ms %)))
+                 (sort-by (fn [[page ms]] [(- (or ms 0)) (:block/name page)]))
+                 (mapv (fn [[page ms]]
                          (cond-> {:name (or (:block/original-name page) (:block/name page))
                                   :file (:file/path (:block/file page))
                                   :tags (original-names (:block/tags page))
                                   :aliases (original-names (:block/alias page))}
-                           (:block/updated-at page)
-                           (assoc :updatedAt (.toISOString (js/Date. (:block/updated-at page))))))))}))
+                           ms (assoc :updatedAt (.toISOString (js/Date. ms)))))))}))
 
 ;; Writes
 ;; ======
