@@ -1,0 +1,6 @@
+{
+  "status": "done",
+  "text": "把現行 git 指標檔行為移除，設計新的，可以選擇要 commit 到哪個 git & branch? 但規格的版本應該與專案進度脫鉤",
+  "created": "2026-11-20T16:50:07.934Z",
+  "order": 3
+}
