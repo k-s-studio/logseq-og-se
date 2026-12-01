@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "logseq": {
+      "type": "http",
+      "url": "http://127.0.0.1:12333/mcp",
+      "headers": {
+        "Authorization": "Bearer ${LOGSEQ_MCP_TOKEN}"
+      }
+    }
+  }
+}
