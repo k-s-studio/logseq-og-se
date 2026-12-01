@@ -25,7 +25,7 @@
       (.int)
       (.positive)
       (.optional)
-      (.describe "Budget for the total length of page contents, 30000 by default. Pages over it are listed under omitted, without content.")))
+      (.describe "Budget for the total length of page contents, 30000 by default. A page that doesn't fit in what is left is listed under omitted by name only, and later, shorter pages may still fit.")))
 
 (defn- block-schema
   "Schema of one block with `levels` levels of children below it. Spelled out
@@ -52,20 +52,41 @@
     :method "mcp_graph_info"
     :args (fn [_] #js [])
     :config #js {:title "Get Graph Info"
-                 :description "Directory of the graph open in Logseq, its pages and journals folders, preferred format and today's journal title. Use it to edit page files directly."}}
-   {:name "searchTag"
-    :method "mcp_search_tag"
+                 :description (str "Where the graph open in Logseq lives: its directory (path), pages and journals folders, preferred format, "
+                                   "today's journal title and its file relative to path, and the git repo and ref it is bound to (git, null when unbound). "
+                                   "To edit a page, join path with the page's file from getPageList and edit that file; read it first, as the read tools strip properties. "
+                                   "File names (default triple-lowbar format): the page name with / written as ___, the characters :*?\"<>|#\\ percent-encoded, "
+                                   "a leading . as %2E, plus .md or .org; journals are named by date like todayJournalFile. Prefer getPageList over deriving a name. "
+                                   "Logseq commits the graph to git.ref on its own and never to the repo's branches: don't commit graph files with ordinary git commands.")}}
+   {:name "getTaggedContent"
+    :method "mcp_tagged_content"
     :args (fn [args] #js [(aget args "tag") (read-options args)])
-    :config #js {:title "Search Tag"
-                 :description "All pages whose page property tags:: contains a tag (or an alias of it), with their file content and path. Inline #mentions don't make a page match. With depth, also returns the non-blank pages they link to with #."
+    :config #js {:title "Get Tagged Content"
+                 :description (str "Name and content of all pages whose page property tags:: contains a tag (or an alias of it). Inline #mentions don't make a page match. "
+                                   "With depth, also returns the non-blank pages they link to with #. "
+                                   "Content is for reading: page and block properties (key:: value lines) are removed, so it can differ from the file.")
                  :inputSchema #js {:tag (-> (z/string) (.describe "Tag name, with or without #"))
                                    :depth (depth-schema)
                                    :maxChars (max-chars-schema)}}}
+   {:name "getPageList"
+    :method "mcp_page_list"
+    :args (fn [args] #js [#js {:query (aget args "query")
+                               :includeJournals (aget args "includeJournals")}])
+    :config #js {:title "Get Page List"
+                 :description (str "Pages that have a file, most recently updated first, with name, file (relative to getGraphInfo's path), "
+                                   "tags, aliases and updatedAt. Pages only referenced by links have no file and aren't listed.")
+                 :inputSchema #js {:query (-> (z/string)
+                                              (.optional)
+                                              (.describe "Keeps pages whose name or an alias contains this text, ignoring case. Omit to list every page."))
+                                   :includeJournals (-> (z/boolean)
+                                                        (.optional)
+                                                        (.describe "Also list journal pages. Defaults to false."))}}}
    {:name "getJournal"
     :method "mcp_journal"
     :args (fn [args] #js [(aget args "date") (read-options args)])
     :config #js {:title "Get Journal"
-                 :description "Content and path of the journal page of a date. With depth, also returns the non-blank pages it links to with #. pages is empty when there is no such journal."
+                 :description (str "Name and content of the journal page of a date. With depth, also returns the non-blank pages it links to with #. pages is empty when there is no such journal. "
+                                   "Content is for reading: page and block properties (key:: value lines) are removed, so it can differ from the file.")
                  :inputSchema #js {:date (-> (z/string) (.describe "YYYY-MM-DD"))
                                    :depth (depth-schema)
                                    :maxChars (max-chars-schema)}}}

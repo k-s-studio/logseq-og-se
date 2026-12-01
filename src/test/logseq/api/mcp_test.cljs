@@ -47,49 +47,82 @@
 
 (defn- summary
   [result]
-  (mapv (juxt :name :depth) (:pages result)))
+  (mapv :name (:pages result)))
 
-(deftest search-tag-matches-page-property-only
+(deftest tagged-content-matches-page-property-only
   (load-graph!)
   (testing "pages tagged through the tag or its alias, not inline mentions"
-    (is (= [["aliased" 0] ["tagged" 0]]
-           (summary (mcp/search-tag "book" {})))))
+    (is (= ["aliased" "tagged"]
+           (summary (mcp/tagged-content "book" {})))))
   (testing "accepts # and [[ ]] around the name"
-    (is (= (summary (mcp/search-tag "book" {}))
-           (summary (mcp/search-tag "#[[Book]]" {})))))
+    (is (= (summary (mcp/tagged-content "book" {}))
+           (summary (mcp/tagged-content "#[[Book]]" {})))))
   (testing "unknown tag"
-    (is (= [] (:pages (mcp/search-tag "nothing-here" {}))))))
+    (is (= [] (:pages (mcp/tagged-content "nothing-here" {}))))))
 
-(deftest search-tag-follows-hashtags
+(deftest tagged-content-follows-hashtags
   (load-graph!)
   (testing "one level: # links only, skipping code, blank and missing pages, resolving aliases"
-    (is (= [["aliased" 0] ["tagged" 0] ["alpha" 1] ["two words" 1] ["real" 1]]
-           (summary (mcp/search-tag "book" {:depth 1})))))
+    (is (= ["aliased" "tagged" "alpha" "two words" "real"]
+           (summary (mcp/tagged-content "book" {:depth 1})))))
   (testing "deeper levels list every page once"
-    (is (= [["aliased" 0] ["tagged" 0] ["alpha" 1] ["two words" 1] ["real" 1] ["gamma" 2]]
-           (summary (mcp/search-tag "book" {:depth 5})))))
-  (testing "result carries content and path"
-    (let [page (first (:pages (mcp/search-tag "book" {})))]
-      (is (= "tags:: books\n\n- a" (:content page)))
-      (is (re-find #"pages/aliased\.md$" (:path page))))))
+    (is (= ["aliased" "tagged" "alpha" "two words" "real" "gamma"]
+           (summary (mcp/tagged-content "book" {:depth 5})))))
+  (testing "a page carries its name and content without properties, nothing else"
+    (is (= {:name "aliased" :content "- a"}
+           (first (:pages (mcp/tagged-content "book" {}))))))
+  (testing "an omitted page carries its name only"
+    (is (= [{:name "tagged"}]
+           (:omitted (mcp/tagged-content "book" {:maxChars 1}))))))
 
 (deftest hashtag-in-page-property-is-followed
   (load-test-files [(file "pages/one.md" "tags:: #topic" "" "- x")
                     (file "pages/topic.md" "- the topic")])
-  (is (= [["one" 0] ["topic" 1]]
-         (summary (mcp/search-tag "topic" {:depth 1})))))
+  (is (= ["one" "topic"]
+         (summary (mcp/tagged-content "topic" {:depth 1})))))
+
+(deftest properties-are-stripped
+  (is (= "- a\n\t- b\n- c"
+         (mcp/strip-properties
+          (str "tags:: x, y\nalias:: z\n\n"
+               "- a\n  id:: 64a1b2c3-0000-0000-0000-000000000000\n  collapsed:: true\n"
+               "\t- b\n- c"))))
+  (is (= "- block\n  ```\n  key:: kept in code\n  ```"
+         (mcp/strip-properties "- block\n  ```\n  key:: kept in code\n  ```"))
+      "property-like lines inside code fences stay")
+  (is (= "- only text: with one colon, a::b and [[x]]:: stay"
+         (mcp/strip-properties "- only text: with one colon, a::b and [[x]]:: stay")))
+  (is (= "- body" (mcp/strip-properties "- title-less:: page props\n- body"))
+      "a first-block property line goes too"))
 
 (deftest read-budget
   (load-graph!)
-  (let [result (mcp/search-tag "book" {:depth 1 :maxChars 1})]
-    (is (= [["aliased" 0]] (summary result)))
+  (let [result (mcp/tagged-content "book" {:depth 1 :maxChars 1})]
+    (is (= ["aliased"] (summary result)))
     (is (= ["tagged" "alpha" "two words" "real"] (mapv :name (:omitted result))))
     (is (not-any? :content (:omitted result)))))
 
+(deftest page-list-filters-and-describes-pages
+  (load-graph!)
+  (let [names #(set (map :name (:pages (mcp/page-list %))))]
+    (testing "pages with a file only, journals left out unless asked"
+      (is (contains? (names {}) "tagged"))
+      (is (not (contains? (names {}) "nofile")))
+      (is (not (contains? (names {}) "Nov 30th, 2026")))
+      (is (contains? (names {:includeJournals true}) "Nov 30th, 2026")))
+    (testing "query matches name or alias, ignoring case; blank lists all"
+      (is (= #{"two words"} (names {:query "TWO"})))
+      (is (= #{"real"} (names {:query "nick"})))
+      (is (= (names {}) (names {:query "  "})))))
+  (is (= {:name "book" :file "pages/book.md" :tags [] :aliases ["books"]}
+         (dissoc (first (:pages (mcp/page-list {:query "book"}))) :updatedAt)))
+  (is (= ["book"]
+         (:tags (first (:pages (mcp/page-list {:query "tagged"})))))))
+
 (deftest journal-by-date
   (load-graph!)
-  (is (= [0 1 2]
-         (mapv :depth (:pages (mcp/journal "2026-11-30" {:depth 2})))))
+  (is (= ["Nov 30th, 2026" "alpha" "gamma"]
+         (summary (mcp/journal "2026-11-30" {:depth 2}))))
   (is (= "- today #alpha"
          (:content (first (:pages (mcp/journal "2026-11-30" {}))))))
   (is (= [] (:pages (mcp/journal "2020-01-01" {}))))
@@ -163,7 +196,7 @@
       (-> (p/let [result (mcp/<create-page "Area/New Page" content)
                   _ (is (= {"pages/Area___New Page.md" content} @disk))
                   _ (is (= "Area/New Page" (:page result)))
-                  _ (is (= [["Area/New Page" 0]] (summary (mcp/search-tag "made" {})))
+                  _ (is (= ["Area/New Page"] (summary (mcp/tagged-content "made" {})))
                         "the new page is in the db")
                   _ (reset! disk {"pages/other.md" "- already on disk"})
                   error (p/catch (mcp/<create-page "other" "- x") ex-message)]

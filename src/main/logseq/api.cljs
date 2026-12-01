@@ -1011,7 +1011,8 @@
 
 ;; MCP, see electron.mcp-server
 (def ^:export mcp_graph_info api-mcp/api-graph-info)
-(def ^:export mcp_search_tag api-mcp/api-search-tag)
+(def ^:export mcp_tagged_content api-mcp/api-tagged-content)
+(def ^:export mcp_page_list api-mcp/api-page-list)
 (def ^:export mcp_journal api-mcp/api-journal)
 (def ^:export mcp_append_to_today api-mcp/api-append-to-today)
 (def ^:export mcp_create_page api-mcp/api-create-page)

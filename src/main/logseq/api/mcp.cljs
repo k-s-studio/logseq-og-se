@@ -5,6 +5,7 @@
   (:require [cljs-bean.core :as bean]
             [clojure.string :as string]
             [datascript.core :as d]
+            [electron.ipc :as ipc]
             [frontend.config :as config]
             [frontend.date :as date]
             [frontend.db :as db]
@@ -56,15 +57,35 @@
       (fail! "A page name is required."))
     cleaned))
 
-(defn graph-info
+(def ^:private git-ref-namespace
+  "Must match electron.git/ref-namespace"
+  "refs/logseq-og-se/")
+
+(defn- <git-binding
+  "{:repo :ref} of the git repo the graph is bound to, or nil"
+  [repo]
+  (when (util/electron?)
+    (p/let [^js result (ipc/ipc :gitBinding repo)
+            ref (some-> result (aget "ref"))]
+      (when ref
+        {:repo (aget result "repo-path")
+         :ref (str git-ref-namespace ref)}))))
+
+(defn <graph-info
   "Where the open graph lives, for callers that edit its files directly"
   []
-  (let [repo (current-repo!)]
+  (p/let [repo (current-repo!)
+          format (state/get-preferred-format)
+          git (<git-binding repo)]
     {:path (config/get-repo-dir repo)
      :pagesDirectory (config/get-pages-directory)
      :journalsDirectory (config/get-journals-directory)
-     :preferredFormat (name (state/get-preferred-format))
-     :todayJournal (date/today)}))
+     :preferredFormat (name format)
+     :todayJournal (date/today)
+     :todayJournalFile (path/path-join (config/get-journals-directory)
+                                       (str (date/journal-title->default (date/today))
+                                            "." (config/get-file-extension format)))
+     :git git}))
 
 ;; Reads
 ;; =====
@@ -78,14 +99,37 @@
   [page]
   (not (blank-content? (:file/content (:block/file page)))))
 
+(def ^:private property-line
+  "A `key:: value` line, also as the first line of a bullet"
+  #"^[ \t]*(?:[-*][ \t]+)?[^\s:#\[\]`][^\s:]*::(?:[ \t]|$)")
+
+(defn strip-properties
+  "`content` without its page and block property lines, outside code fences"
+  [content]
+  (->> (string/split-lines content)
+       (reduce (fn [{:keys [fence?] :as acc} line]
+                 (let [fence-line? (re-find #"^[ \t]*(?:[-*][ \t]+)?```" line)]
+                   (cond-> acc
+                     fence-line? (update :fence? not)
+                     (or fence? fence-line? (not (re-find property-line line)))
+                     (update :lines conj line))))
+               {:fence? false :lines []})
+       :lines
+       (string/join "\n")
+       ;; page properties leave the blank line that separated them behind
+       (#(string/replace % #"^(?:[ \t]*\n)+" ""))))
+
 (defn- page->result
+  "A read page. :file and :raw, the file's own content, are for the walk only."
   [repo depth page-id]
   (let [page (db/entity repo page-id)
-        file (:block/file page)]
+        file (:block/file page)
+        raw (or (:file/content file) "")]
     {:name (or (:block/original-name page) (:block/name page))
      :depth depth
-     :path (some->> (:file/path file) (path/path-join (config/get-repo-dir repo)))
-     :content (or (:file/content file) "")}))
+     :file (:file/path file)
+     :raw raw
+     :content (strip-properties raw)}))
 
 (defn- hashtag-names
   "Names of the pages that `content` links to with #. [[Page refs]] don't count."
@@ -107,9 +151,9 @@
       (:db/id page))))
 
 (defn- linked-page-ids
-  [repo {:keys [content path]}]
-  (when path
-    (->> (hashtag-names content (gp-util/get-format path))
+  [repo {:keys [raw file]}]
+  (when file
+    (->> (hashtag-names raw (gp-util/get-format file))
          (keep #(linked-page-id repo %)))))
 
 (defn- expand
@@ -149,14 +193,16 @@
 
 (defn- read-pages
   [repo seed-ids {:keys [depth maxChars]}]
-  (within-budget (expand repo seed-ids (if (number? depth)
-                                         (-> depth (max 0) (min max-depth))
-                                         0))
-                 (if (and (number? maxChars) (pos? maxChars))
-                   maxChars
-                   default-max-chars)))
+  (-> (within-budget (expand repo seed-ids (if (number? depth)
+                                             (-> depth (max 0) (min max-depth))
+                                             0))
+                     (if (and (number? maxChars) (pos? maxChars))
+                       maxChars
+                       default-max-chars))
+      (update :pages (partial mapv #(select-keys % [:name :content])))
+      (update :omitted (partial mapv #(select-keys % [:name])))))
 
-(defn search-tag
+(defn tagged-content
   "Pages whose page property `tags::` names `tag` or one of its aliases"
   [tag opts]
   (let [repo (current-repo!)
@@ -195,6 +241,41 @@
                            day)
                       (filter #(has-content? (db/entity repo %))))]
     (assoc (read-pages repo seed-ids opts) :date date-string)))
+
+(defn- original-names
+  [pages]
+  (->> pages
+       (map #(or (:block/original-name %) (:block/name %)))
+       (sort)
+       (vec)))
+
+(defn page-list
+  "Pages that have a file, most recently updated first. `query` keeps those
+  whose name or an alias contains it, ignoring case."
+  [{:keys [query includeJournals]}]
+  (let [repo (current-repo!)
+        needle (when (and (string? query) (not (string/blank? query)))
+                 (util/page-name-sanity-lc (string/trim query)))
+        match? (fn [page]
+                 (or (nil? needle)
+                     (some #(string/includes? (:block/name %) needle)
+                           (cons page (:block/alias page)))))]
+    {:pages (->> (d/q '[:find [?page ...]
+                        :where
+                        [?page :block/name]
+                        [?page :block/file]]
+                      (conn/get-db repo))
+                 (map #(db/entity repo %))
+                 (filter #(or includeJournals (not (:block/journal? %))))
+                 (filter match?)
+                 (sort-by (juxt #(- (or (:block/updated-at %) 0)) :block/name))
+                 (mapv (fn [page]
+                         (cond-> {:name (or (:block/original-name page) (:block/name page))
+                                  :file (:file/path (:block/file page))
+                                  :tags (original-names (:block/tags page))
+                                  :aliases (original-names (:block/alias page))}
+                           (:block/updated-at page)
+                           (assoc :updatedAt (.toISOString (js/Date. (:block/updated-at page))))))))}))
 
 ;; Writes
 ;; ======
@@ -325,11 +406,15 @@
 
 (defn api-graph-info
   []
-  (respond graph-info))
+  (respond <graph-info))
 
-(defn api-search-tag
+(defn api-tagged-content
   [tag opts]
-  (respond #(search-tag tag (->clj opts))))
+  (respond #(tagged-content tag (->clj opts))))
+
+(defn api-page-list
+  [opts]
+  (respond #(page-list (->clj opts))))
 
 (defn api-journal
   [date-string opts]
