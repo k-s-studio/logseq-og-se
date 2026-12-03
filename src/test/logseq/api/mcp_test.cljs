@@ -132,6 +132,67 @@
   (is (= [] (:pages (mcp/journal "2020-01-01" {}))))
   (is (thrown-with-msg? js/Error #"YYYY-MM-DD" (mcp/journal "11/30/2026" {}))))
 
+(defn- load-hidden-graph!
+  []
+  ;; set-config! ignores nil, and other tests leave their config behind
+  (state/set-config! test-helper/test-db {})
+  (load-test-files
+   [(file "pages/open.md"
+          "tags:: topic"
+          ""
+          "- visible #linked"
+          "- secret block #leak"
+          "  tags:: whisper"
+          "\t- secret child"
+          "- tagged inline #whisper and [[whisper]] stays"
+          "- last")
+    (file "pages/closed.md" "tags:: topic, Whisper" "" "- closed page")
+    (file "pages/linked.md" "- linked #closed")
+    (file "pages/leak.md" "- only linked from a hidden block")
+    (file "pages/other.md" "tags:: topic" "" "- x" "  tags:: private")
+    (file "journals/2026_11_29.md" "tags:: whisper" "" "- hidden day")]))
+
+(deftest hidden-tags-leave-out-pages-and-blocks
+  (load-hidden-graph!)
+  (let [result (mcp/tagged-content "topic" {:depth 5})
+        open (first (filter #(= "open" (:name %)) (:pages result)))]
+    (testing "a page tagged whisper is not returned, nor followed to"
+      (is (= ["open" "other" "linked"] (summary result))))
+    (testing "a hidden block goes with its children; inline #whisper and [[whisper]] don't hide"
+      (is (= (str "- visible #linked\n"
+                  "- tagged inline #whisper and [[whisper]] stays\n"
+                  "- last")
+             (:content open)))
+      (is (= 2 (:hiddenBlocks open))))
+    (testing "links in a hidden block are not followed"
+      (is (not-any? #(= "leak" (:name %)) (:pages result))))
+    (testing "an unaffected page carries no hiddenBlocks"
+      (is (not (contains? (second (:pages result)) :hiddenBlocks))))))
+
+(deftest hidden-tags-come-from-config
+  (load-hidden-graph!)
+  (state/set-config! test-helper/test-db {:mcp/hidden-tags ["#Private"]})
+  (try
+    (is (= ["#Private"] (mcp/hidden-tags test-helper/test-db)) "kept as written")
+    (let [pages (:pages (mcp/tagged-content "topic" {}))]
+      (is (= ["closed" "open" "other"] (summary {:pages pages})) "whisper no longer hides")
+      (is (= "" (:content (last pages))) "the private block is gone")
+      (is (= 1 (:hiddenBlocks (last pages)))))
+    (finally
+      (state/set-config! test-helper/test-db {})))
+  (is (= ["whisper"] (mcp/hidden-tags test-helper/test-db)) "whisper by default"))
+
+(deftest hidden-journal-is-not-missing
+  (load-hidden-graph!)
+  (is (= {:pages [] :omitted [] :date "2026-11-29" :hidden true}
+         (mcp/journal "2026-11-29" {})))
+  (is (not (contains? (mcp/journal "2020-01-01" {}) :hidden)))
+  (is (thrown-with-msg? js/Error #"already exists"
+        (mcp/check-new-page "open" "- x"))
+      "writes still see hidden pages")
+  (is (thrown-with-msg? js/Error #"already exists"
+        (mcp/check-new-page "closed" "- x"))))
+
 (defn- today-tree
   "Today's journal as nested [content children] pairs"
   []

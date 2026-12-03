@@ -121,6 +121,7 @@
   (when (and @*server (contains? #{:running :error} (:status @*state)))
     (logger/debug "[server] closing ...")
     (set-status! :closing)
+    (mcp-server/close-all-sessions!)
     (-> (.close @*server)
         (p/then (fn []
                   (reset! *server nil)
