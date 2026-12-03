@@ -71,7 +71,9 @@
         changed? (not= (cleaned @*tags) (api-mcp/hidden-tags repo))]
     [:div.cp__server-hidden-tags-panel.-mx-2
      [:h2.text-3xl.-translate-y-4 "Hidden tags"]
+     ;; wraps to the width the modal gets from the rest, instead of widening it
      [:p.opacity-70.pb-2
+      {:style {:width 0 :min-width "100%"}}
       "MCP tools leave out pages and blocks whose tags:: property names one of these tags, "
       "children included. #tag and [[tag]] in text don't count. Saved in this graph's config.edn."]
      (for [[idx tag] (medley/indexed @*tags)]
