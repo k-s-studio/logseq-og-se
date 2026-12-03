@@ -73,13 +73,17 @@
       (string/trim s))))
 
 (defn- validate-auth-token
+  "Throws unless `token` is one of the configured tokens. With no token
+  configured every request is denied, so the server is never open by default."
   [token]
-  (let [token (string/replace token "Bearer " "")]
-    (when-let [valid-tokens (cfgs/get-item :server/tokens)]
-      (when (or (string/blank? token)
-                (not (some #(or (= % token)
-                                (= (:value %) token)) valid-tokens)))
-        (throw (js/Error. "Access Denied!"))))))
+  (let [token (string/replace (str token) "Bearer " "")
+        valid-tokens (cfgs/get-item :server/tokens)]
+    (when (empty? valid-tokens)
+      (throw (js/Error. "Access Denied! Add an authorization token in Logseq first.")))
+    (when (or (string/blank? token)
+              (not (some #(or (= % token)
+                              (= (:value %) token)) valid-tokens)))
+      (throw (js/Error. "Access Denied!")))))
 
 (defn- api-pre-handler!
   [^js req ^js rep callback]
@@ -121,6 +125,7 @@
   (when (and @*server (contains? #{:running :error} (:status @*state)))
     (logger/debug "[server] closing ...")
     (set-status! :closing)
+    (mcp-server/close-all-sessions!)
     (-> (.close @*server)
         (p/then (fn []
                   (reset! *server nil)

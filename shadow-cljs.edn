@@ -7,8 +7,11 @@
  ;; `:http` covers the UI only, every `:dev-http` server needs its own `:host`.
  :http {:host "127.0.0.1"}
 
- ;; "." for /static
- :dev-http {3001 {:roots ["static" "."]
+ ;; Serves static/ only. The repo root used to be a root too, for /static/
+ ;; paths in browser dev, but dev-http checks no Host header, so through DNS
+ ;; rebinding any web page could read .shadow-cljs/server.token and with it
+ ;; eval code over the 9630 relay. Electron dev loads lsp://, not this server.
+ :dev-http {3001 {:roots ["static"]
                   :host "127.0.0.1"}}
 
  :js-options {:js-package-dirs ["node_modules" "tldraw/apps"]}

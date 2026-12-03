@@ -15,6 +15,8 @@
             [frontend.handler.editor :as editor-handler]
             [frontend.handler.file :as file-handler]
             [frontend.handler.page :as page-handler]
+            [frontend.modules.file.core :as file-core]
+            [frontend.modules.outliner.tree :as outliner-tree]
             [frontend.state :as state]
             [frontend.util :as util]
             [frontend.util.fs :as fs-util]
@@ -119,17 +121,87 @@
        ;; page properties leave the blank line that separated them behind
        (#(string/replace % #"^(?:[ \t]*\n)+" ""))))
 
+;; Hidden tags
+;; -----------
+;; Pages and blocks whose tags:: property names a hidden tag are left out of
+;; what the read tools return. Only the property counts, not #tag or [[tag]].
+
+(def default-hidden-tags
+  "Hidden tags while the graph's config.edn sets no :mcp/hidden-tags"
+  ["whisper"])
+
+(defn hidden-tags
+  "The hidden tags configured for `repo`"
+  [repo]
+  (let [tags (:mcp/hidden-tags (state/get-config repo))]
+    (if (sequential? tags) (vec tags) default-hidden-tags)))
+
+(defn- tag->name
+  "Page name of a tag as written in config.edn or a tags:: value"
+  [tag]
+  (let [name (some-> tag str string/trim (string/replace #"^#+" "") (text/page-ref-un-brackets!) (string/trim))]
+    (when-not (string/blank? name)
+      (util/page-name-sanity-lc name))))
+
+(defn- hidden-names
+  "Names of the hidden tags and of their aliases"
+  [repo]
+  (->> (hidden-tags repo)
+       (keep tag->name)
+       (mapcat (fn [name]
+                 (cons name (keep #(:block/name (db/entity repo %))
+                                  (db-model/page-alias-set repo name)))))
+       (set)))
+
+(defn- page-hidden?
+  "Whether the page property tags:: of `page` names a hidden tag"
+  [names page]
+  (boolean (some #(contains? names (:block/name %)) (:block/tags page))))
+
+(defn- block-hidden?
+  "Whether the block property tags:: of `block` names a hidden tag"
+  [names block]
+  (let [tags (get-in block [:block/properties :tags])
+        tags (if (string? tags) (string/split tags #",") tags)]
+    (boolean (some #(contains? names (tag->name %)) tags))))
+
+(defn- prune
+  "`tree` without hidden blocks, a hidden block taking its children along"
+  [names tree]
+  (->> tree
+       (remove #(block-hidden? names %))
+       (mapv #(update % :block/children (partial prune names)))))
+
+(defn- count-blocks
+  [tree]
+  (reduce + (count tree) (map (comp count-blocks :block/children) tree)))
+
+(defn- visible-content
+  "{:raw :hidden-blocks}: the file content of `page`, or when some of its
+  blocks are hidden, the page written out again from the db without them"
+  [repo names page]
+  (let [raw (or (:file/content (:block/file page)) "")
+        blocks (db-model/get-page-blocks-no-cache repo (:block/name page))]
+    (if-not (some #(block-hidden? names %) blocks)
+      {:raw raw :hidden-blocks 0}
+      (let [tree (outliner-tree/blocks->vec-tree repo blocks (:block/name page))
+            visible (prune names tree)]
+        {:raw (file-core/tree->file-content visible {:init-level file-core/init-level})
+         :hidden-blocks (- (count-blocks tree) (count-blocks visible))}))))
+
 (defn- page->result
-  "A read page. :file and :raw, the file's own content, are for the walk only."
-  [repo depth page-id]
-  (let [page (db/entity repo page-id)
-        file (:block/file page)
-        raw (or (:file/content file) "")]
-    {:name (or (:block/original-name page) (:block/name page))
-     :depth depth
-     :file (:file/path file)
-     :raw raw
-     :content (strip-properties raw)}))
+  "A read page, nil when it is hidden. :file and :raw, the content the read
+  returns before its properties are stripped, are for the walk only."
+  [repo names depth page-id]
+  (let [page (db/entity repo page-id)]
+    (when-not (page-hidden? names page)
+      (let [{:keys [raw hidden-blocks]} (visible-content repo names page)]
+        (cond-> {:name (or (:block/original-name page) (:block/name page))
+                 :depth depth
+                 :file (:file/path (:block/file page))
+                 :raw raw
+                 :content (strip-properties raw)}
+          (pos? hidden-blocks) (assoc :hiddenBlocks hidden-blocks))))))
 
 (defn- hashtag-names
   "Names of the pages that `content` links to with #. [[Page refs]] don't count."
@@ -158,15 +230,16 @@
 
 (defn- expand
   "Walks breadth first from `seed-ids`, following # links for `depth` levels.
-  A page appears once, at the shallowest level that reaches it."
-  [repo seed-ids depth]
+  A page appears once, at the shallowest level that reaches it. Hidden pages
+  and links in hidden blocks are not followed."
+  [repo names seed-ids depth]
   (loop [level (vec (distinct seed-ids))
          current 0
          seen (set seed-ids)
          pages []]
     (if (empty? level)
       pages
-      (let [found (mapv #(page->result repo current %) level)
+      (let [found (into [] (keep #(page->result repo names current %)) level)
             next-level (if (< current depth)
                          (->> found
                               (mapcat #(linked-page-ids repo %))
@@ -192,14 +265,14 @@
           (recur more used kept (conj omitted (dissoc page :content))))))))
 
 (defn- read-pages
-  [repo seed-ids {:keys [depth maxChars]}]
-  (-> (within-budget (expand repo seed-ids (if (number? depth)
+  [repo names seed-ids {:keys [depth maxChars]}]
+  (-> (within-budget (expand repo names seed-ids (if (number? depth)
                                              (-> depth (max 0) (min max-depth))
                                              0))
                      (if (and (number? maxChars) (pos? maxChars))
                        maxChars
                        default-max-chars))
-      (update :pages (partial mapv #(select-keys % [:name :content])))
+      (update :pages (partial mapv #(select-keys % [:name :content :hiddenBlocks])))
       (update :omitted (partial mapv #(select-keys % [:name])))))
 
 (defn tagged-content
@@ -218,7 +291,7 @@
                              tag-ids)
                         (sort-by first)
                         (map second)))]
-    (assoc (read-pages repo seed-ids opts) :tag tag-name)))
+    (assoc (read-pages repo (hidden-names repo) seed-ids opts) :tag tag-name)))
 
 (defn- date->journal-day
   [s]
@@ -227,9 +300,11 @@
     (fail! "date must look like YYYY-MM-DD.")))
 
 (defn journal
-  "The journal page of `date-string` (YYYY-MM-DD)"
+  "The journal page of `date-string` (YYYY-MM-DD). :hidden tells a hidden
+  journal from a missing one."
   [date-string opts]
   (let [repo (current-repo!)
+        names (hidden-names repo)
         day (date->journal-day date-string)
         ;; blocks carry :block/journal-day too, only pages have :block/name
         seed-ids (->> (d/q '[:find [?page ...]
@@ -239,8 +314,10 @@
                              [?page :block/name]]
                            (conn/get-db repo)
                            day)
-                      (filter #(has-content? (db/entity repo %))))]
-    (assoc (read-pages repo seed-ids opts) :date date-string)))
+                      (filter #(has-content? (db/entity repo %))))
+        hidden? (some #(page-hidden? names (db/entity repo %)) seed-ids)]
+    (cond-> (assoc (read-pages repo names seed-ids opts) :date date-string)
+      hidden? (assoc :hidden true))))
 
 (defn- original-names
   [pages]

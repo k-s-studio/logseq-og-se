@@ -50,8 +50,13 @@
 - **預覽觸發條件**：頁面與區塊引用的預覽只在指標實際移到連結上才計時，移開（含滾輪捲離）即取消；捲動掃過靜止指標、或被其他預覽蓋住的連結不會觸發。
 - **預覽關閉條件**：指標離開連結、浮窗與兩者間空隙滿 200 毫秒後關閉（含開在其中的子浮窗不算離開）；捲動把連結帶離指標時立即關閉。
 
+## HTTP API server（桌面端）
+- **沒有 token 就拒絕**：未設定任何授權 token 時，`/` 說明頁以外的請求一律 401（上游是跳過驗證）。
+
 ## MCP（桌面端）
 - **端點**：HTTP API server 啟動時一併提供 `/mcp`，共用 port 與授權 token；主機名須與設定一致（預設 `127.0.0.1`）。
+- **連線限制**：帶 `Origin` 的請求只接受本機來源（`127.0.0.1`、`localhost`、`[::1]`，不限 port），其他網頁一律 403；不在瀏覽器的 client 不送 `Origin`，不受影響。
+- **session**：不認識的 session id 回 404（client 據此重新 initialize），沒帶則回 400。閒置 1 小時且沒有開著的 SSE 串流的 session 會被關閉；API server 停止時關閉全部 session。
 - **工具** (只作用於主視窗開啟的圖表)
   - getGraphInfo: 取得圖表路徑、檔名規則、今日日誌檔與綁定的 git 位置。
   - getPageList: 列出有檔案的頁面的檔名、別名、上次更新時間，可依名稱或別名搜尋、篩選出非日誌。
@@ -59,10 +64,16 @@
   - getJournal: 查看特定日期的日誌。
   - appendToTodayJournal: 向當天日誌末尾追加巢狀區塊。
   - createPage: 新增完整頁面。(頁面、檔案或同名別名已存在時拒絕)
+- **隱藏標籤**：`tags::` 屬性含隱藏標籤（含其別名）的頁面或區塊（連同子區塊）不出現在 getTaggedContent、getJournal 的回傳，隱藏區塊裡的 `#` 連結也不展開；行內 `#tag`、`[[tag]]` 不算。
+  - 設定：頂端列 API 圖示選單的「Hidden tags」，可設多個，存在圖表的 `logseq/config.edn` 的 `:mcp/hidden-tags`；未設定時預設 `["whisper"]`，設為空清單則不隱藏。
+  - 有區塊被隱藏的頁面帶 `hiddenBlocks`（被拿掉的區塊數），內容改由 db 區塊樹重新輸出；整份被隱藏的日誌回 `pages: []` 加 `hidden: true`，與不存在區分。
+  - 寫入檢查（createPage）不受影響，隱藏頁仍視為已存在。
+  - 不是保密機制：client 仍可直接讀圖表資料夾的檔案。
 - **API 方法**：相同功能以 `mcp_` 開頭的方法開放給 `/api` 與外掛。
 
 ## 開發環境
 - **開發伺服器只限本機**：shadow-cljs 的網頁伺服器與管理介面只監聽 `127.0.0.1`，其他裝置無法連入，行動端的區網熱重載因此不可用。
+- **dev-http 只提供 `static/`**：不再把 repo 根目錄當網站根，避免 `.shadow-cljs/server.token` 經 DNS rebinding 外洩（拿到它就能透過 9630 的 REPL relay 執行程式碼）。代價是瀏覽器開發模式下 `/static/...` 路徑（KaTeX、mhchem、reveal.js）會 404；Electron 開發走 `lsp://`，不受影響。
 
 ## 刻意維持上游原值
 - 行動端 `com.logseq.og` 系列 id（牽涉簽署）、WiX `upgradeCode`。

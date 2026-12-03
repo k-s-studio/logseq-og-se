@@ -47,6 +47,11 @@
   #js {:depth (aget args "depth")
        :maxChars (aget args "maxChars")})
 
+(def ^:private hidden-note
+  (str "Pages and blocks tagged with a hidden tag (set in Logseq) are left out: a hidden page is not returned, "
+       "and a page missing some blocks says how many in hiddenBlocks. "
+       "Content is never the file: to change a page, read its file and edit that."))
+
 (def ^:private api-tools
   [{:name "getGraphInfo"
     :method "mcp_graph_info"
@@ -64,7 +69,8 @@
     :config #js {:title "Get Tagged Content"
                  :description (str "Name and content of all pages whose page property tags:: contains a tag (or an alias of it). Inline #mentions don't make a page match. "
                                    "With depth, also returns the non-blank pages they link to with #. "
-                                   "Content is for reading: page and block properties (key:: value lines) are removed, so it can differ from the file.")
+                                   "Content is for reading: page and block properties (key:: value lines) are removed, so it can differ from the file. "
+                                   hidden-note)
                  :inputSchema #js {:tag (-> (z/string) (.describe "Tag name, with or without #"))
                                    :depth (depth-schema)
                                    :maxChars (max-chars-schema)}}}
@@ -85,8 +91,10 @@
     :method "mcp_journal"
     :args (fn [args] #js [(aget args "date") (read-options args)])
     :config #js {:title "Get Journal"
-                 :description (str "Name and content of the journal page of a date. With depth, also returns the non-blank pages it links to with #. pages is empty when there is no such journal. "
-                                   "Content is for reading: page and block properties (key:: value lines) are removed, so it can differ from the file.")
+                 :description (str "Name and content of the journal page of a date. With depth, also returns the non-blank pages it links to with #. "
+                                   "pages is empty when there is no such journal, or when it is hidden: then hidden is true and its file exists, so never create it. "
+                                   "Content is for reading: page and block properties (key:: value lines) are removed, so it can differ from the file. "
+                                   hidden-note)
                  :inputSchema #js {:date (-> (z/string) (.describe "YYYY-MM-DD"))
                                    :depth (depth-schema)
                                    :maxChars (max-chars-schema)}}}
@@ -132,56 +140,152 @@
 ;; ======
 ;; See https://modelcontextprotocol.io/specification/2025-03-26/basic/transports#streamable-http
 
-;; transports by session id
-(defonce ^:private *transports
+;; Sessions
+;; --------
+
+(def ^:private idle-timeout-ms
+  "A session nobody has sent a request to for this long, and that has no open
+  SSE stream, is closed. Its client gets 404 next time and initializes again."
+  (* 60 60 1000))
+
+(def ^:private sweep-interval-ms (* 5 60 1000))
+
+;; session id -> {:transport :last-seen ms :streams open GET streams}
+(defonce ^:private *sessions
   (atom {}))
+
+(defonce ^:private *sweeper
+  (atom nil))
 
 (defn- session-id
   [^js req]
   (aget (.-headers req) "mcp-session-id"))
 
-(defn handle-post-request
-  [api-fn {:keys [host port]} ^js req ^js res]
-  (let [sid (session-id req)
-        existing (and sid (get @*transports sid))]
+(defn- touch-session!
+  "The transport of session `sid`, marking it as used now; nil if unknown"
+  [sid]
+  (when-let [{:keys [transport]} (and sid (get @*sessions sid))]
+    (swap! *sessions #(cond-> % (contains? % sid) (assoc-in [sid :last-seen] (js/Date.now))))
+    transport))
+
+(defn- sweep!
+  []
+  (let [now (js/Date.now)]
+    (doseq [[_ {:keys [^js transport last-seen streams]}] @*sessions]
+      (when (and (zero? streams) (> (- now last-seen) idle-timeout-ms))
+        (.close transport)))
+    (when (empty? @*sessions)
+      (js/clearInterval @*sweeper)
+      (reset! *sweeper nil))))
+
+(defn- add-session!
+  [sid transport]
+  (swap! *sessions assoc sid {:transport transport :last-seen (js/Date.now) :streams 0})
+  (when-not @*sweeper
+    (reset! *sweeper (doto (js/setInterval sweep! sweep-interval-ms) (.unref)))))
+
+(defn close-all-sessions!
+  "Closes every session, e.g. when the API server stops"
+  []
+  (doseq [[_ {:keys [^js transport]}] @*sessions]
+    (.close transport)))
+
+;; Requests
+;; --------
+
+(defn- local-origin?
+  [origin]
+  (try
+    (contains? #{"127.0.0.1" "localhost" "[::1]"} (.-hostname (js/URL. origin)))
+    (catch :default _ false)))
+
+(defn- send-error
+  [^js res status code message]
+  (-> res
+      (.code status)
+      (.send #js {:jsonrpc "2.0"
+                  :error #js {:code code :message message}
+                  :id nil})))
+
+;; See https://modelcontextprotocol.io/specification/2025-06-18/basic/transports#security-warning
+(defn- foreign-origin?
+  "Whether the request comes from a web page on another host. Clients outside
+  a browser send no Origin."
+  [^js req]
+  (when-let [origin (aget (.-headers req) "origin")]
+    (not (local-origin? origin))))
+
+(defn- send-foreign-origin
+  [^js res]
+  (send-error res 403 -32000 "Forbidden: Origin not allowed"))
+
+(defn- send-missing-session
+  [^js res]
+  (send-error res 400 -32000 "Bad Request: No valid session ID provided"))
+
+(defn- send-unknown-session
+  "404 tells the client its session is gone and it has to initialize again"
+  [^js res]
+  (send-error res 404 -32001 "Session not found"))
+
+(defn- with-session
+  "Calls `(f transport sid)` for the session of a request, or answers with an
+  error when there is none"
+  [^js req ^js res f]
+  (let [sid (session-id req)]
     (cond
-      existing
-      (mcp-transport/handle-request! existing req res (.-body req))
+      (foreign-origin? req) (send-foreign-origin res)
+      (not sid) (send-missing-session res)
+      :else (if-let [transport (touch-session! sid)]
+              (f transport sid)
+              (send-unknown-session res)))))
 
-      (and (not sid) (isInitializeRequest (.-body req)))
-      (let [*transport (atom nil)
-            ^js transport (StreamableHTTPServerTransport.
-                           #js {:sessionIdGenerator (comp str random-uuid)
-                                :onsessioninitialized #(swap! *transports assoc % @*transport)
-                                :enableDnsRebindingProtection true
-                                :allowedHosts #js [(str host ":" port)]})
-            ^js mcp-server (create-mcp-server api-fn)]
-        (reset! *transport transport)
-        (set! (.-onclose transport)
-              #(swap! *transports dissoc (.-sessionId transport)))
-        (p/do!
-         (.connect mcp-server transport)
-         (mcp-transport/handle-request! transport req res (.-body req))
-         res))
+(defn- create-session!
+  [api-fn {:keys [host port]} ^js req ^js res]
+  (let [*transport (atom nil)
+        ^js transport (StreamableHTTPServerTransport.
+                       #js {:sessionIdGenerator (comp str random-uuid)
+                            :onsessioninitialized #(add-session! % @*transport)
+                            :enableDnsRebindingProtection true
+                            :allowedHosts #js [(str host ":" port)]})
+        ^js mcp-server (create-mcp-server api-fn)]
+    (reset! *transport transport)
+    ;; set before connect, which wraps onclose
+    (set! (.-onclose transport)
+          #(swap! *sessions dissoc (.-sessionId transport)))
+    (p/do!
+     (.connect mcp-server transport)
+     (mcp-transport/handle-request! transport req res (.-body req))
+     res)))
 
-      :else
-      (-> res
-          (.code 400)
-          (.send #js {:jsonrpc "2.0"
-                      :error #js {:code -32000
-                                  :message "Bad Request: No valid session ID provided"}
-                      :id nil})))))
+(defn handle-post-request
+  [api-fn opts ^js req ^js res]
+  (if (and (not (session-id req)) (isInitializeRequest (.-body req)))
+    (if (foreign-origin? req)
+      (send-foreign-origin res)
+      (create-session! api-fn opts req res))
+    (with-session req res
+      (fn [transport _]
+        (mcp-transport/handle-request! transport req res (.-body req))))))
+
+(defn- update-streams!
+  [sid f]
+  (swap! *sessions #(cond-> % (contains? % sid) (update-in [sid :streams] f))))
 
 (defn handle-get-request
   [^js req ^js res]
-  (if-let [transport (get @*transports (session-id req))]
-    (mcp-transport/handle-request! transport req res)
-    (-> res (.code 400) (.send "Invalid or missing session ID"))))
+  (with-session req res
+    (fn [transport sid]
+      ;; an open SSE stream keeps the session alive
+      (update-streams! sid inc)
+      (.on (.-raw res) "close" (fn []
+                                 (update-streams! sid dec)
+                                 (touch-session! sid)))
+      (mcp-transport/handle-request! transport req res))))
 
 (defn handle-delete-request
   [^js req ^js res]
-  (if-let [^js transport (get @*transports (session-id req))]
-    (do
+  (with-session req res
+    (fn [^js transport _]
       (.close transport)
-      (-> res (.code 200) (.send #js {:ok true})))
-    (-> res (.code 400) (.send "Invalid or missing session ID"))))
+      (-> res (.code 200) (.send #js {:ok true})))))

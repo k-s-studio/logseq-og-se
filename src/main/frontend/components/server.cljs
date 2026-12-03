@@ -7,7 +7,9 @@
     [promesa.core :as p]
     [frontend.state :as state]
     [frontend.util :as util]
+    [frontend.handler.config :as config-handler]
     [frontend.handler.notification :as notification]
+    [logseq.api.mcp :as api-mcp]
     [frontend.ui :as ui]))
 
 (rum/defcs panel-of-tokens
@@ -55,6 +57,44 @@
                                       (p/catch #(js/console.error %))
                                       (p/finally #(close-panel))))
                  :disabled (not changed?))]]))
+
+(rum/defcs panel-of-hidden-tags
+  "Edits :mcp/hidden-tags in the current graph's config.edn"
+  < (rum/local nil ::tags)
+    {:will-mount
+     (fn [s]
+       (reset! (::tags s) (api-mcp/hidden-tags (state/get-current-repo))) s)}
+  [s close-panel]
+  (let [*tags    (::tags s)
+        repo     (state/get-current-repo)
+        cleaned  #(->> % (map string/trim) (remove string/blank?) (distinct) (vec))
+        changed? (not= (cleaned @*tags) (api-mcp/hidden-tags repo))]
+    [:div.cp__server-hidden-tags-panel.-mx-2
+     [:h2.text-3xl.-translate-y-4 "Hidden tags"]
+     [:p.opacity-70.pb-2
+      "MCP tools leave out pages and blocks whose tags:: property names one of these tags, "
+      "children included. #tag and [[tag]] in text don't count. Saved in this graph's config.edn."]
+     (for [[idx tag] (medley/indexed @*tags)]
+       [:div.item.py-2.flex.space-x-2.items-center
+        {:key idx}
+        [:input.form-input
+         {:auto-focus  true
+          :placeholder "tag"
+          :value       tag
+          :on-change   #(swap! *tags assoc idx (.-value (.-target %)))}]
+        [:button.px-2.opacity-50.hover:opacity-90.active:opacity-100
+         {:on-click #(reset! *tags (into [] (medley/remove-nth idx @*tags)))}
+         [:span.flex.items-center (ui/icon "trash-x")]]])
+     [:p.flex.justify-end.pt-6.space-x-3
+      (ui/button "+ Add tag"
+                 :on-click #(swap! *tags conj "")
+                 :intent "logseq")
+      (ui/button "Save"
+                 :on-click (fn []
+                             (config-handler/set-config! :mcp/hidden-tags (cleaned @*tags))
+                             (notification/show! "Hidden tags saved." :success)
+                             (close-panel))
+                 :disabled (or (not repo) (not changed?)))]]))
 
 (rum/defcs panel-of-configs
   < rum/reactive
@@ -171,6 +211,13 @@
                                        (panel-of-tokens close))
                                      {:center? true})}
               :icon    (ui/icon "key")}
+
+             {:title   "Hidden tags"
+              :options {:on-click #(state/set-modal!
+                                     (fn [close]
+                                       (panel-of-hidden-tags close))
+                                     {:center? true})}
+              :icon    (ui/icon "eye-off")}
 
              {:title   "Server configurations"
               :options {:on-click #(state/set-modal!
