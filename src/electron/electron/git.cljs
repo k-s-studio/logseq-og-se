@@ -185,7 +185,7 @@
                             (string/includes? error "index.lock': file exists"))
                       (log-error error)
                       (p/rejected error))))))
-   ;; In case the repo's exclude entry was removed by hand.
+   ;; In case the ignore rule was removed by hand.
    (run-in-context! ctx ["rm" "-q" "--cached" "--ignore-unmatch" "--" binding-rpath])))
 
 (def default-commit-message "Auto saved by Logseq")
@@ -351,19 +351,46 @@
            (string/replace #" $" "\\ "))
        "/"))
 
-(defn- add-excludes!
-  [common patterns]
-  (let [f (node-path/join common "info" "exclude")
-        existing (if (fs/existsSync f) (str (fs/readFileSync f)) "")
-        lines (set (map string/trim (string/split-lines existing)))
-        missing (remove lines patterns)]
-    (when (seq missing)
+(defn- read-text
+  [f]
+  (if (fs/existsSync f) (str (fs/readFileSync f)) ""))
+
+(defn- has-line?
+  [text line]
+  (boolean (some #(= line (string/trim %)) (string/split-lines text))))
+
+(defn- append-rule!
+  "Appends `rule` to the ignore file `f` unless it is already there."
+  [f rule comment-line]
+  (let [existing (read-text f)]
+    (when-not (has-line? existing rule)
       (fs/ensureDirSync (node-path/dirname f))
       (fs/appendFileSync f (str (when-not (or (string/blank? existing)
                                               (string/ends-with? existing "\n"))
                                   "\n")
-                                "# Logseq-OG-SE graph\n"
-                                (string/join "\n" missing) "\n")))))
+                                comment-line "\n" rule "\n")))))
+
+(defn- ignore-binding-file!
+  "Ignores the binding file from the .gitignore next to it."
+  [graph-path]
+  (let [f (binding-file graph-path)]
+    (append-rule! (node-path/join (node-path/dirname f) ".gitignore")
+                  (node-path/basename f)
+                  "# Logseq-OG-SE: local git binding")))
+
+(defn- allow-top-level!
+  "Puts `!/*` first in the graph's .gitignore, taking back every top-level
+  exclusion while the user's own rules still win.
+
+  Graph directories are hidden from the repo's branches through its
+  info/exclude, which every ref bound to the repo reads relative to its own
+  graph: the rule /logseq/ for a graph at <repo>/logseq would also drop the
+  logseq folder inside that graph, and inside any other graph of the repo."
+  [graph-path]
+  (let [f (node-path/join graph-path ".gitignore")
+        existing (read-text f)]
+    (when-not (has-line? existing "!/*")
+      (fs/writeFileSync f (str "!/*\n" existing)))))
 
 (defn- validate-ref-name
   [common ref-name]
@@ -426,9 +453,12 @@
                {:errors (cond-> {}
                           repo-error (assoc :repo repo-error)
                           ref-error (assoc :ref ref-error))}
-               (p/let [_ (add-excludes! common (cond-> []
-                                                 graph-rel (conj (exclude-pattern graph-rel))
-                                                 true (conj binding-rpath)))
+               (p/let [_ (ignore-binding-file! graph-path)
+                       _ (allow-top-level! graph-path)
+                       _ (when graph-rel
+                           (append-rule! (node-path/join common "info" "exclude")
+                                         (exclude-pattern graph-rel)
+                                         "# Logseq-OG-SE graph"))
                        tracked (when graph-rel
                                  (-> (exec! ["ls-files" "--" (string/replace graph-rel "\\" "/")] toplevel)
                                      (p/catch (constantly nil))))
