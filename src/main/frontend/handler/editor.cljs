@@ -40,6 +40,7 @@
             [frontend.util.keycode :as keycode]
             [frontend.util.list :as list]
             [frontend.util.marker :as marker]
+            [frontend.util.page-property :as page-property]
             [frontend.util.property :as property]
             [frontend.util.text :as text-util]
             [frontend.util.thingatpt :as thingatpt]
@@ -51,6 +52,7 @@
             [lambdaisland.glogi :as log]
             [logseq.db.schema :as db-schema]
             [logseq.graph-parser.block :as gp-block]
+            [logseq.graph-parser.frontmatter :as frontmatter]
             [logseq.graph-parser.mldoc :as gp-mldoc]
             [logseq.graph-parser.property :as gp-property]
             [logseq.graph-parser.text :as text]
@@ -323,7 +325,14 @@
         content (string/triml content)
         content (string/replace content (block-ref/->block-ref uuid) "")
         [content content'] (cond
-                             (and first-block? properties?)
+                             ;; In Markdown only frontmatter makes page properties, key:: value lines
+                             ;; typed into the first block belong to that block. Pages whose file
+                             ;; already starts with such lines keep them.
+                             (and first-block? properties?
+                                  (or (not= format :markdown)
+                                      (frontmatter/frontmatter? content)
+                                      (and (:block/pre-block? block)
+                                           (not (frontmatter/frontmatter? real-content)))))
                              [content content]
 
                              markdown-heading?
@@ -657,7 +666,7 @@
 
 (defn properties-block
   [properties format page]
-  (let [content (property/insert-properties format "" properties)
+  (let [content (page-property/insert-properties format "" properties)
         refs (gp-block/get-page-refs-from-properties properties
                                                      (db/get-db (state/get-current-repo))
                                                      (state/get-date-formatter)
@@ -2476,6 +2485,10 @@
                     (and (not (cursor/beginning-of-line? input))
                          (thingatpt/list-item-at-point input))))]
           (cond
+            ;; a new block would cut the frontmatter in two
+            (and (:block/pre-block? block) (frontmatter/frontmatter? content))
+            (keydown-new-line)
+
             thing-at-point
             (case (:type thing-at-point)
               "markup" (let [right-bound (:bounds thing-at-point)]

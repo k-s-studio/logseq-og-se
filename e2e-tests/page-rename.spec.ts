@@ -88,8 +88,7 @@ test('page title property test', async ({ page }) => {
   let new_name = "etpde new" + rand
   await createPage(page, original_name)
   // add some spaces to test if it is trimmed
-  await page.type(':nth-match(textarea, 1)', 'title:: ' + new_name + "     ")
-  await page.press(':nth-match(textarea, 1)', 'Enter') // DWIM property mode creates new line
+  await page.fill(':nth-match(textarea, 1)', '---\ntitle: ' + new_name + '     \n---')
   await page.press(':nth-match(textarea, 1)', 'Enter')
   await expect(page.locator('.page-title .title')).toHaveText(new_name)
 
@@ -99,7 +98,7 @@ test('page title property test', async ({ page }) => {
   original_name = "etpe old " + rand
   new_name = "etpe new " + rand
   await createPage(page, original_name)
-  await page.type(':nth-match(textarea, 1)', 'title:: ' + new_name)
+  await page.fill(':nth-match(textarea, 1)', '---\ntitle: ' + new_name + '\n---')
   await page.press(':nth-match(textarea, 1)', 'Escape')
   await expect(page.locator('.page-title .title')).toHaveText(new_name)
 })

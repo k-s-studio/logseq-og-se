@@ -74,7 +74,7 @@
      ;; wraps to the width the modal gets from the rest, instead of widening it
      [:p.opacity-70.pb-2
       {:style {:width 0 :min-width "100%"}}
-      "MCP tools leave out pages and blocks whose tags:: property names one of these tags, "
+      "MCP tools leave out pages whose frontmatter tags, and blocks whose tags:: property, name one of these tags, "
       "children included. #tag and [[tag]] in text don't count. Saved in this graph's config.edn."]
      (for [[idx tag] (medley/indexed @*tags)]
        [:div.item.py-2.flex.space-x-2.items-center

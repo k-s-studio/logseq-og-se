@@ -4,6 +4,7 @@
             [frontend.util :as util]
             [clojure.set :as set]
             [frontend.config :as config]
+            [logseq.graph-parser.frontmatter :as frontmatter]
             [logseq.graph-parser.util :as gp-util]
             [logseq.graph-parser.mldoc :as gp-mldoc]
             [logseq.graph-parser.property :as gp-property :refer [properties-start properties-end]]
@@ -49,12 +50,6 @@
   (boolean
    (and (string? line)
         (re-find (re-pattern (str "^\\s?[^ ]+" gp-property/colons)) line))))
-
-(defn front-matter-property?
-  [line]
-  (boolean
-   (and (string? line)
-        (util/safe-re-find #"^\s*[^ ]+:" line))))
 
 (defn get-property-key
   [line format]
@@ -129,6 +124,9 @@
 (defn remove-properties
   [format content]
   (cond
+    (and (= format :markdown) (frontmatter/frontmatter? content))
+    (frontmatter/strip content)
+
     (gp-property/contains-properties? content)
     (let [lines (string/split-lines content)
           [title-lines properties&body] (split-with #(-> (string/triml %)
@@ -180,6 +178,8 @@
 (defn with-built-in-properties
   [properties content format]
   (let [org? (= format :org)
+        ;; frontmatter shows its built-in properties while editing
+        properties (when-not (and (not org?) (frontmatter/frontmatter? content)) properties)
         properties (filter (fn [[k _v]] ((built-in-properties) k)) properties)]
     (if (seq properties)
       (let [lines (string/split-lines content)
@@ -220,17 +220,17 @@
         (string/triml (string/join "\n" body)))
       content)))
 
-;; FIXME:
-(defn front-matter?
-  [s]
-  (string/starts-with? s "---\n"))
-
 (defn insert-property
   "Only accept nake content (without any indentation)"
   ([format content key value]
-   (insert-property format content key value false))
-  ([format content key value front-matter?]
-   (when (string? content)
+   (cond
+     (not (string? content))
+     nil
+
+     (and (= format :markdown) (frontmatter/frontmatter? content))
+     (frontmatter/set-property content key value)
+
+     :else
      (let [ast (content/get-ast content format)
            title? (content/has-title? content format)
            ;; Exclude Raw_Html/Hiccup so multi-line HTML/Hiccup blocks get the
@@ -287,9 +287,9 @@
 
                     (not org?)
                     (let [exists? (atom false)
-                          sym (if front-matter? ": " (str gp-property/colons " "))
+                          sym (str gp-property/colons " ")
                           new-property-s (str key sym value)
-                          property-f (if front-matter? front-matter-property? simplified-property?)
+                          property-f simplified-property?
                           groups (partition-by property-f lines)
                           compose-lines (fn []
                                           (mapcat (fn [lines]
@@ -349,8 +349,14 @@
      (let [format (or format :markdown)
            key (string/lower-case (name key))
            remove-f (if first? util/remove-first remove)]
-       (if (and (= format :org) (not (gp-property/contains-properties? content)))
+       (cond
+         (and (= format :org) (not (gp-property/contains-properties? content)))
          content
+
+         (and (= format :markdown) (frontmatter/frontmatter? content))
+         (frontmatter/set-property content key nil)
+
+         :else
          (let [lines (->> (string/split-lines content)
                           (remove-f (fn [line]
                                       (let [s (string/triml (string/lower-case line))]
@@ -370,6 +376,7 @@
   [format content]
   (let [trim-content (some-> content string/trim)]
     (if (or
+         (and (= format :markdown) (frontmatter/frontmatter? content))
          (and (= format :markdown)
               (string/starts-with? trim-content "```")
               (string/ends-with? trim-content "```"))

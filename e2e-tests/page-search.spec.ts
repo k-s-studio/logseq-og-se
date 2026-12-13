@@ -3,6 +3,7 @@ import { test } from './fixtures'
 import { Block } from './types'
 import { modKey, createRandomPage, newInnerBlock, randomString, lastBlock, enterNextBlock } from './utils'
 import { searchPage, closeSearchBox } from './util/search-modal'
+import { setPageProperty } from './util/page'
 
 /***
  * Test alias features
@@ -85,10 +86,7 @@ async function alias_test(block: Block, page: Page, page_name: string, search_kw
   //   alias_test_content_1,
   //   alias_test_content_2, and
   //   alias_test_content_3 sequentially, to validate the target page state
-  await page.type('textarea >> nth=0', 'alias:: [[' + alias_name, { delay: 10 })
-  await page.keyboard.press('Enter', { delay: 200 }) // Enter for finishing selection
-  await page.keyboard.press('Enter', { delay: 200 }) // double Enter for exit property editing
-  await page.keyboard.press('Enter', { delay: 200 }) // double Enter for exit property editing
+  await setPageProperty(page, 'alias', alias_name)
   await page.waitForTimeout(200)
   await block.activeEditing(1)
   await page.type('textarea >> nth=0', alias_test_content_1)

@@ -607,4 +607,17 @@
  :command.editor/backward-kill-word       "向前删除一个单词"
  :command.editor/open-edit                "编辑选中块"
  :command.editor/delete-selection         "删除选中块"
- :command.editor/toggle-open-blocks       "切换折叠/展开所有块（非编辑状态）"}
+ :command.editor/toggle-open-blocks       "切换折叠/展开所有块（非编辑状态）"
+ :page-property/set-property "设置属性"
+ :page-property/add-or-change "添加或更改属性"
+ :page-property/create "创建属性“{1}”"
+ :page-property/tags "标签"
+ :page-property/alias "别名"
+ :page-property/icon "图标"
+ :page-property/public "发布时公开"
+ :page-property/exclude-from-graph-view "从图谱视图中排除"
+ :page-property/value-placeholder "输入值，按 Enter 保存"
+ :page-property/add-item "添加“{1}”"
+ :page-property/search-page "搜索或添加页面"
+ :page-property/remove "移除属性"
+ :page-property/invalid-name "“{1}”不能作为属性名称"}
