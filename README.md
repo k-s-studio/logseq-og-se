@@ -6,10 +6,10 @@ Logseq OG 的個人客製化版本，沿用以 Markdown／Org 檔案儲存筆記
 
 主要差異：
 
-- **[Git 版本控制](#git-版本控制)**：圖表綁定到既有的 git 儲藏庫，提交寫入獨立的 ref，不動到你的分支與工作目錄。
-- **[MCP server](#mcp-server)**：讓 AI client 讀取圖表、寫入日誌與新增頁面。
+- **[Git 版本控制](#git-版本控制模組)**：圖表綁定到既有的 git 儲藏庫，提交寫入獨立的 ref，不動到你的分支與工作目錄。
+- **[MCP server](#mcp-工具)**：讓 AI client 讀取圖表、寫入日誌與新增頁面。
 - **[頁面預覽](#頁面預覽)**：出現更快，且不會被捲動誤觸。
-- **[停用 Logseq Sync](#logseq-sync停用)**：官方同步與登入一律關閉。
+- **[停用 Logseq Sync](#logseq-sync)**：官方同步與登入一律關閉。
 
 
 
@@ -33,7 +33,7 @@ Logseq OG 的個人客製化版本，沿用以 Markdown／Org 檔案儲存筆記
 - 連線必須帶 token，**沒有 token 就拒絕**。未設定任何授權 token 時，`/` 說明頁以外的請求一律 401（原版是直接跳過驗證）。
 - **連線限制**：帶 `Origin` 的請求只接受本機來源（`127.0.0.1`、`localhost`、`[::1]`，不限 port），其他網頁一律 403；不在瀏覽器的 client 不送 `Origin`，不受影響。
 - 啟動時一併提供 `/mcp`，共用 port 與授權 token。
-  - 請求的 Host 標頭需與設定的監聽位址一致（預設 `127.0.0.1:12335`）。
+  - 請求的 Host 標頭需與設定的監聽位址一致（預設 `127.0.0.1:12315`）。
   - 不認識的 session id 回 404（client 看到則重新 initialize），沒帶 session id 則回 400。
   - 閒置 1 小時且沒有開著的 SSE 串流的 session 會被關閉。
   - API server 停止時關閉全部 session。
@@ -55,7 +55,7 @@ Logseq OG 的個人客製化版本，沿用以 Markdown／Org 檔案儲存筆記
 
 指定自訂字串，讓貼有該標籤的頁面或區塊從 mcp 的回傳內容中排除，預設標籤是 `whisper`。可以用在只寫給使用者看的內容上，減少傳給 agent 的雜訊。
 - 在頂端列 API 圖示選單開啟「Hidden tags」設定視窗，可設多個或0個。
-- 不影響 agent 使用 `createPage`，mcp 會告訴 agent 該頁面存在但隱藏。
+- 不影響 `createPage` 的檢查：隱藏頁仍視為已存在，會拒絕建立同名頁面，但不會說明它是隱藏的。
 
 > [!WARNING]
 > 這不是保密機制：client 仍可直接讀圖表資料夾的檔案。
