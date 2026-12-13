@@ -4,12 +4,12 @@
   refs/logseq-og-se/<name> of that repo and never touches the repo's HEAD,
   index, branches or working tree.
 
-  Every graph command runs against a private git dir (the shadow dir) whose
-  `commondir` points at the repo, so refs and objects are shared, and whose
+  Every graph command runs against a private git dir (the shadow dir), kept
+  inside the repo's own git dir the way git keeps its worktrees. Its
+  `commondir` points back at the repo, so refs and objects are shared, and its
   HEAD is rewritten to the graph's ref before each command. Git is the one on
   PATH."
   (:require ["child_process" :as child-process]
-            ["crypto" :as crypto]
             ["fs-extra" :as fs]
             ["path" :as node-path]
             [cljs.reader :as reader]
@@ -117,17 +117,30 @@
     (fs/writeFileSync f content)))
 
 (defn- ensure-shadow-dir!
+  "<common>/logseq-og-se/<ref name>. Holds only state such as HEAD and the
+  index, so it can be deleted and is recreated on the next command."
   [common ref-name]
-  (let [key (-> (crypto/createHash "md5")
-                (.update (str (string/lower-case common) "\n" ref-name))
-                (.digest "hex"))
-        dir (node-path/join (utils/get-ls-dotdir-root) "git-shadow" key)]
+  (let [dir (node-path/join common "logseq-og-se" ref-name)]
     (fs/ensureDirSync dir)
     ;; HEAD is reset on every call, so whatever a command did to it, the next
     ;; one is back on the graph's ref.
     (write-if-changed! (node-path/join dir "HEAD") (str "ref: " ref-namespace ref-name "\n"))
-    (write-if-changed! (node-path/join dir "commondir") (str common "\n"))
+    (write-if-changed! (node-path/join dir "commondir") "../..\n")
     dir))
+
+(defn- context-args
+  [{:keys [git-dir graph]} args]
+  (concat [(str "--git-dir=" git-dir) (str "--work-tree=" graph)
+           "-c" "core.quotepath=false" "-c" "core.safecrlf=false"]
+          args))
+
+(defn- ensure-index!
+  "Fills a missing index from the graph's ref. Against an empty one, a plugin's
+  `commit` without a prior `add` would record every file as deleted. Fails
+  harmlessly while the ref has no commits."
+  [{:keys [git-dir graph] :as ctx}]
+  (when-not (fs/existsSync (node-path/join git-dir "index"))
+    (exec (context-args ctx ["read-tree" "HEAD"]) graph)))
 
 (defn- resolve-context
   "Resolves the graph's git context, or nil when the graph is not bound."
@@ -136,16 +149,12 @@
     (let [repo-path (node-path/resolve graph-path repo)]
       (if-not (fs/existsSync repo-path)
         (p/rejected (str "The bound git repo does not exist: " repo-path))
-        (p/let [common (common-dir repo-path)]
-          {:graph graph-path
-           :ref ref
-           :git-dir (ensure-shadow-dir! common ref)})))))
-
-(defn- context-args
-  [{:keys [git-dir graph]} args]
-  (concat [(str "--git-dir=" git-dir) (str "--work-tree=" graph)
-           "-c" "core.quotepath=false" "-c" "core.safecrlf=false"]
-          args))
+        (p/let [common (common-dir repo-path)
+                ctx {:graph graph-path
+                     :ref ref
+                     :git-dir (ensure-shadow-dir! common ref)}
+                _ (ensure-index! ctx)]
+          ctx)))))
 
 (defn- run-in-context!
   [ctx args]
@@ -176,7 +185,7 @@
                             (string/includes? error "index.lock': file exists"))
                       (log-error error)
                       (p/rejected error))))))
-   ;; In case the repo's exclude entry was removed by hand.
+   ;; In case the ignore rule was removed by hand.
    (run-in-context! ctx ["rm" "-q" "--cached" "--ignore-unmatch" "--" binding-rpath])))
 
 (def default-commit-message "Auto saved by Logseq")
@@ -342,19 +351,46 @@
            (string/replace #" $" "\\ "))
        "/"))
 
-(defn- add-excludes!
-  [common patterns]
-  (let [f (node-path/join common "info" "exclude")
-        existing (if (fs/existsSync f) (str (fs/readFileSync f)) "")
-        lines (set (map string/trim (string/split-lines existing)))
-        missing (remove lines patterns)]
-    (when (seq missing)
+(defn- read-text
+  [f]
+  (if (fs/existsSync f) (str (fs/readFileSync f)) ""))
+
+(defn- has-line?
+  [text line]
+  (boolean (some #(= line (string/trim %)) (string/split-lines text))))
+
+(defn- append-rule!
+  "Appends `rule` to the ignore file `f` unless it is already there."
+  [f rule comment-line]
+  (let [existing (read-text f)]
+    (when-not (has-line? existing rule)
       (fs/ensureDirSync (node-path/dirname f))
       (fs/appendFileSync f (str (when-not (or (string/blank? existing)
                                               (string/ends-with? existing "\n"))
                                   "\n")
-                                "# Logseq-OG-SE graph\n"
-                                (string/join "\n" missing) "\n")))))
+                                comment-line "\n" rule "\n")))))
+
+(defn- ignore-binding-file!
+  "Ignores the binding file from the .gitignore next to it."
+  [graph-path]
+  (let [f (binding-file graph-path)]
+    (append-rule! (node-path/join (node-path/dirname f) ".gitignore")
+                  (node-path/basename f)
+                  "# Logseq-OG-SE: local git binding")))
+
+(defn- allow-top-level!
+  "Puts `!/*` first in the graph's .gitignore, taking back every top-level
+  exclusion while the user's own rules still win.
+
+  Graph directories are hidden from the repo's branches through its
+  info/exclude, which every ref bound to the repo reads relative to its own
+  graph: the rule /logseq/ for a graph at <repo>/logseq would also drop the
+  logseq folder inside that graph, and inside any other graph of the repo."
+  [graph-path]
+  (let [f (node-path/join graph-path ".gitignore")
+        existing (read-text f)]
+    (when-not (has-line? existing "!/*")
+      (fs/writeFileSync f (str "!/*\n" existing)))))
 
 (defn- validate-ref-name
   [common ref-name]
@@ -417,9 +453,12 @@
                {:errors (cond-> {}
                           repo-error (assoc :repo repo-error)
                           ref-error (assoc :ref ref-error))}
-               (p/let [_ (add-excludes! common (cond-> []
-                                                 graph-rel (conj (exclude-pattern graph-rel))
-                                                 true (conj binding-rpath)))
+               (p/let [_ (ignore-binding-file! graph-path)
+                       _ (allow-top-level! graph-path)
+                       _ (when graph-rel
+                           (append-rule! (node-path/join common "info" "exclude")
+                                         (exclude-pattern graph-rel)
+                                         "# Logseq-OG-SE graph"))
                        tracked (when graph-rel
                                  (-> (exec! ["ls-files" "--" (string/replace graph-rel "\\" "/")] toplevel)
                                      (p/catch (constantly nil))))

@@ -1,209 +1,97 @@
+# Logseq OG SE
 
-> [!IMPORTANT]  
-> **Why this repository?**  
-> As of 2.0, [`logseq/logseq`](https://github.com/logseq/logseq) has switched from using markdown files on disk to using a graph database.
->
-> Logseq OG (this repo) maintains the prior file-based approach. You can find more details [here](https://logseq.io/p/e3YDyX5AYr)
+> 本專案分叉自 [logseq/og](https://github.com/logseq/og)（Logseq 檔案版）。Logseq 本身的介紹與使用方式，請見[上游的 README](https://github.com/logseq/og/blob/master/README.md)。
+
+Logseq OG 的個人客製化版本，沿用以 Markdown／Org 檔案儲存筆記的做法，只提供 Windows x64 桌面版。本文件說明它與上游的差異，不重複上游已有的內容。
+
+主要差異：
+
+- **[Git 版本控制](#git-版本控制模組)**：圖表綁定到既有的 git 儲藏庫，提交寫入獨立的 ref，不動到你的分支與工作目錄。
+- **[MCP server](#mcp-工具)**：讓 AI client 讀取圖表、寫入日誌與新增頁面。
+- **[頁面預覽](#頁面預覽)**：出現更快，且不會被捲動誤觸。
+- **[停用 Logseq Sync](#logseq-sync)**：官方同步與登入一律關閉。
 
 
-<!-- logo -->
-<p align="center">
-    <a href="https://logseq.com" alt="Logseq Logo">
-    <img src="https://user-images.githubusercontent.com/25513724/220608753-f33db466-af72-4611-b603-411440c15ed0.png?sanatize=true" height="173"/></a>
-</p>
 
-<h1 align="center"> Logseq OG </h1>
+## 功能變遷
 
-<h4 align="center">
-    A privacy-first, open-source platform for knowledge management and collaboration
-</h4>
+相較於原版 [logseq-og](https://github.com/logseq/og)，logseq-og-se 專為**程式開發者的工作流**訂做功能，將版本存到 已初始化的 git 儲藏庫上的專用 ref，並以 mcp 提供可指定的內容給 agent。
 
-<div align="center">
-    <a href="https://logseq.com">Home Page</a> |
-    <a href="https://blog.logseq.com/">Blog</a> |
-    <a href="https://docs.logseq.com/">Documentation</a> |
-    <a href="https://trello.com/b/8txSM12G/roadmap">Roadmap</a>
-</div>
-<br></br>
+### Git 版本控制模組
 
-<p align="center">
-    <a href="https://github.com/logseq/og/releases/latest/">
-        <img src="https://img.shields.io/badge/Download_Logseq-100000?style=for-the-badge&logo=flatpak&logoColor=white&labelColor=002b36&color=85c8c8"
-            alt="Download Logseq"/></a>
-</p>
+- 不再使用 dugite，依賴使用者電腦自己裝的 git CLI。
+- 不再自動 `git init` 或搬移 `.git` 並新增指標檔。在「設定 > 版本控制」指定 git 目錄並綁定至既有的 git 儲藏庫。圖表不能是儲藏庫根目錄。
+- 如果圖表位於儲藏庫內，會在該在儲藏庫的 `info/exclude` 加入圖表目錄。但圖表若已被分支追蹤，須由使用者從原本所在的分支執行 `git rm -r --cached "<圖表資料夾>"`。
+- 圖表的提交寫入已綁定儲藏庫的 `refs/logseq-og-se/<圖表ref名稱>`，不動到分支、HEAD、索引與工作目錄。`圖表ref名稱`預設由圖表名稱(資料夾名稱)清理，也可以自行指定。
+- 缺少身分時，設定視窗改為寫入綁定儲藏庫的 `--local` 設定，不再寫入全域設定。
+- 工具列新增 git 圖示。
+  - 在有綁定儲藏庫的狀態下，可以選擇遠端進行 push 或 pull (圖表的 ref)。
+  - **pull 一律 rebase**，拉取前先自動提交；文字衝突以 union 合併保留兩邊內容。無法合併的檔案（如二進位、刪改衝突）會中止 rebase 並列出檔案，圖表維持原狀。
 
-<!-- social badges -->
-<p align="center">
-    <a href="https://discuss.logseq.com">
-        <img src="https://img.shields.io/badge/forum-Logseq-blue.svg?&color=%2385c8c8&logo=discourse&style=for-the-badge"
-            alt="forum"></a>
-    <a href="https://discord.gg/KpN4eHY">
-        <img src="https://img.shields.io/discord/725182569297215569?color=%2385c8c8&label=Discord&logo=discord&style=for-the-badge"
-            alt="chat on Discord"></a>
-    <a href="https://twitter.com/intent/follow?screen_name=logseq">
-        <img src="https://img.shields.io/badge/twitter-%40logseq-blue.svg?&color=%2385c8c8&logo=twitter&style=for-the-badge"
-            alt="follow on Twitter"></a>
-</p>
+### HTTP API server
 
-<!-- dev badges -->
-<p align="center">
-    <a href="https://github.com/logseq/og/graphs/contributors" alt="Contributors">
-        <img src="https://img.shields.io/github/contributors/logseq/logseq?color=%2385c8c8&style=for-the-badge"/></a>
-    <a href="#-backers" alt="Backers on Open Collective">
-        <img src="https://img.shields.io/opencollective/backers/logseq?color=%2385c8c8&style=for-the-badge"/></a>
-    <a href="#-sponsors" alt="Sponsors on Open Collective">
-        <img src="https://img.shields.io/opencollective/sponsors/logseq?color=%2385c8c8&style=for-the-badge"/></a>
-    <a href="https://github.com/logseq/og/blob/master/LICENSE.md" alt="Activity">
-        <img src="https://img.shields.io/github/license/logseq/logseq?color=%2385c8c8&style=for-the-badge"/></a>
-    <a href="https://github.com/logseq/og/releases">
-        <img src="https://img.shields.io/github/v/release/logseq/logseq?color=%2385c8c8&style=for-the-badge"
-            alt="latest release version"></a>
-</p>
+- 連線必須帶 token，**沒有 token 就拒絕**。未設定任何授權 token 時，`/` 說明頁以外的請求一律 401（原版是直接跳過驗證）。
+- **連線限制**：帶 `Origin` 的請求只接受本機來源（`127.0.0.1`、`localhost`、`[::1]`，不限 port），其他網頁一律 403；不在瀏覽器的 client 不送 `Origin`，不受影響。
+- 啟動時一併提供 `/mcp`，共用 port 與授權 token。
+  - 請求的 Host 標頭需與設定的監聽位址一致（預設 `127.0.0.1:12315`）。
+  - 不認識的 session id 回 404（client 看到則重新 initialize），沒帶 session id 則回 400。
+  - 閒置 1 小時且沒有開著的 SSE 串流的 session 會被關閉。
+  - API server 停止時關閉全部 session。
 
-## Table of Contents
+#### MCP 工具
 
-  * [<g-emoji class="g-emoji" alias="thinking" fallback-src="https://github.githubassets.com/images/icons/emoji/unicode/1f914.png">🤔</g-emoji> Why Logseq?](#-why-logseq)
-  * [<g-emoji class="g-emoji" alias="eyes" fallback-src="https://github.githubassets.com/images/icons/emoji/unicode/1f440.png">👀</g-emoji> How can I use it?](#-how-can-i-use-it)
-  * [<g-emoji class="g-emoji" alias="books" fallback-src="https://github.githubassets.com/images/icons/emoji/unicode/1f4da.png">📚</g-emoji> Learn more](#-learn-more)
-  * [🫶 Support Logseq Development](#-support-logseq-development)
-  * [<g-emoji class="g-emoji" alias="bulb" fallback-src="https://github.githubassets.com/images/icons/emoji/unicode/1f4a1.png">💡</g-emoji> Feature requests](#-feature-requests)
-  * [<g-emoji class="g-emoji" alias="electric_plug" fallback-src="https://github.githubassets.com/images/icons/emoji/unicode/1f50c.png">🔌</g-emoji> Plugin API](#-plugin-api)
-  * [<g-emoji class="g-emoji" alias="star2" fallback-src="https://github.githubassets.com/images/icons/emoji/unicode/1f31f.png">🌟</g-emoji> Contributing to Logseq](#-contributing-to-logseq)
-    * [<g-emoji class="g-emoji" alias="hammer_and_wrench" fallback-src="https://github.githubassets.com/images/icons/emoji/unicode/1f6e0.png">🛠️</g-emoji> Setting Up a Development Environment](#️-setting-up-a-development-environment)
-  * [<g-emoji class="g-emoji" alias="sparkles" fallback-src="https://github.githubassets.com/images/icons/emoji/unicode/2728.png">✨</g-emoji> Inspiration](#-inspiration)
-* [<g-emoji class="g-emoji" alias="pray" fallback-src="https://github.githubassets.com/images/icons/emoji/unicode/1f64f.png">🙏</g-emoji> Thank You](#-thank-you)
+只作用於主視窗開啟的圖表。相同功能也以 `mcp_` 開頭的方法開放給 `/api` 與外掛。
 
-## 🤔 Why Logseq?
+| 工具 | 用途 |
+|---|---|
+| `getGraphInfo` | 取得圖表路徑、檔名規則、今日日誌檔與綁定的 git 位置 |
+| `getPageList` | 列出有檔案的頁面的檔名、別名、上次更新時間，可依名稱或別名搜尋、篩選出非日誌 |
+| `getTaggedContent` | 查看有特定標籤的所有頁面內容，經過標籤清洗，可展開 `#` 連結的頁面一起回傳 |
+| `getJournal` | 查看特定日期的日誌 |
+| `appendToTodayJournal` | 向當天日誌末尾追加巢狀區塊 |
+| `createPage` | 新增完整頁面；頁面、檔案或同名別名已存在時拒絕 |
 
-[Logseq](https://logseq.com) is a **knowledge management** and **collaboration** platform. It focuses on **privacy**, **longevity**, and [**user control**](https://www.gnu.org/philosophy/free-sw.en.html). Logseq offers a range of **powerful tools** for **knowledge management**, **collaboration**, **PDF annotation**, and **task management** with support for multiple file formats, including **Markdown** and **Org-mode**, and **various features** for organizing and structuring your notes.
+#### 用標籤對 MCP 隱藏內容
 
-Logseq's **Whiteboard** feature lets you organize your knowledge and ideas using a spatial **canvas** with **shapes**, **drawings**, **website embeds**, and **connectors**. You can **visually group** and **link** your **notes** and external media (such as **videos** and **images**), enabling visual thinkers to compose, remix, **annotate**, and connect content from their knowledge base and emerging thoughts in a new way.
+指定自訂字串，讓貼有該標籤的頁面或區塊從 mcp 的回傳內容中排除，預設標籤是 `whisper`。可以用在只寫給使用者看的內容上，減少傳給 agent 的雜訊。
+- 在頂端列 API 圖示選單開啟「Hidden tags」設定視窗，可設多個或0個。
+- 不影響 `createPage` 的檢查：隱藏頁仍視為已存在，會拒絕建立同名頁面，但不會說明它是隱藏的。
 
-In addition to its core features, Logseq has a growing ecosystem of **plugins** and **themes** that enable a wide range of workflows and **customization** options. **Mobile apps** are also available, providing access to most of the features of the desktop application. Whether you're a student, a professional, or anyone who values a clear and organized approach to managing your ideas and notes, Logseq is an excellent choice for anyone looking to improve their productivity and streamline their workflow.
+> [!WARNING]
+> 這不是保密機制：client 仍可直接讀圖表資料夾的檔案。
 
-![logseq-demo](https://user-images.githubusercontent.com/25513724/221387376-4dc419c2-0d0a-460c-a920-2d211e78b456.gif)
+### 頁面預覽
 
-<a href="https://github.com/logseq/og/releases/latest/">
-        <img src="https://img.shields.io/badge/Download_Logseq-100000?style=for-the-badge&logo=flatpak&logoColor=white&labelColor=002b36&color=85c8c8"
-            align="right"
-            alt="Download Logseq"/></a>
+- 當滑鼠停在頁面連結或 hashtag 上，預覽浮窗的出現延遲由 1 秒縮短為 330 毫秒；區塊引用的預覽維持 1 秒。
+- 優化指標離開連結後關閉浮窗的條件判定。
+  - 滑鼠在連結與浮窗間的空隙不算離開。
+  - 捲動把連結帶離指標時立即關閉。
 
-## 👀 How can I use it?
+### 名稱與識別
 
-To start using Logseq, follow these simple steps:
+- 凡字面含 `logseq-og` 的識別碼一律改為 `logseq-og-se`。
+- icon 色調調整，與原版可同時安裝、使用，不致混淆。
 
-1. [Download](https://github.com/logseq/og/releases/latest) the latest version of Logseq
-2. Install Logseq on your device and launch the application
-3. Start writing ✍️
+| 項目 | 上游 | 本分支 |
+|---|---|---|
+| 產品名稱（安裝檔、zip、exe 檔名與 Windows 顯示名稱） | `Logseq-OG` | `Logseq-OG-SE` |
+| 執行期名稱與「關於」標題 | `Logseq OG` | `Logseq OG SE` |
+| 深層連結 | `logseq-og://` | `logseq-og-se://` |
+| 設定資料夾 | `~/.logseq-og` | `~/.logseq-og-se` |
+| Release 檔名前綴 | `Logseq-OG-` | `Logseq-OG-SE-` |
 
-That's it! You can now enjoy the benefits of using Logseq to streamline your workflow, manage your projects, and stay on top of your goals. Have fun! 🎉
+### Logseq Sync
 
-## 📚 Learn more
+官方 Logseq Sync 一律停用（開發版亦同），設定中的登入／登出與 Beta 同步開關隱藏；程式碼保留，未刪除。
 
-* Website: [logseq.com](https://logseq.com)
-* Documentation: [docs.logseq.com](https://docs.logseq.com)
-  * FAQ page: [Logseq Docs:  FAQ](https://docs.logseq.com/#/page/faq)
-* Blog: [blog.logseq.com](https://blog.logseq.com)
-  * Please visit our [About page](https://blog.logseq.com/about) for the latest updates.
-* Logseq Hub: [hub.logseq.com](https://hub.logseq.com)
-* Forum: [discuss.logseq.com](https://discuss.logseq.com) - Where we answer questions, discuss workflows, and share tips
-  * FAQ forum section: [Logseq Forum: FAQ](https://discuss.logseq.com/c/faq/6)
-* [Awesome Logseq](https://github.com/logseq/awesome-logseq) - Awesome Logseq extensions and resources created by the community <3
-* Twitter: [@Logseq](https://twitter.com/logseq)
-* Discord: [discord.gg/logseq](https://discord.gg/logseq)
-  * [中文 Discord](https://discord.gg/xYqcrXWymg)
+## 安裝
 
-## 🫶 Support Logseq Development
+從 [Releases](https://github.com/k-s-studio/logseq-og-se/releases) 下載安裝檔，或免安裝的 zip。
 
-If you find Logseq useful and want to help us keep the project growing, please consider supporting our contributors on [Open Collective](https://opencollective.com/logseq). Your support shows our contributors that their efforts are appreciated and motivates them to continue their excellent work. Every contribution, no matter how small, helps us keep improving Logseq.
+- **git**：版本控制功能使用 PATH 上的系統 git（需 2.31 以上），App 不自帶。
+- **從官方版轉移**：AppData 使用者資料夾與 `~/.logseq-og` 都已更名，舊設定不會自動遷移；後者需要時請自行複製到 `~/.logseq-og-se`。
+- **更新**：手動檢查與啟動時的自動更新都指向本 repo 的 GitHub Releases，不查詢上游。
 
-## 💡 Feature requests
+## 授權
 
-We value your input on improving Logseq and making it more useful for you. If you have any ideas or feature requests, please share them in the [Logseq Forum: Feature
-Requests](https://discuss.logseq.com/new-topic?category=feature-requests) section.
-
-Your feedback helps us understand our users' needs and prioritize the features that matter most to you. We appreciate your time and effort in sharing your thoughts with us.
-
-We appreciate your support, and we look forward to hearing your ideas!
-
-## 🔌 Plugin API
-
-Logseq provides a plugin API that enables developers to create custom plugins and extend the functionality of Logseq. The plugin API documentation is available at [plugins-doc.logseq.com](https://plugins-doc.logseq.com/), where you can find everything needed to get started with plugin development.
-
-We value your feedback and suggestions on how to improve our documentation. Please do not hesitate to contact us with any comments or questions. Your input helps us to provide a better experience for our users and developers.
-
-Thank you for using Logseq, and we look forward to seeing what you create with our plugin API!
-
-## 🌟 Contributing to Logseq
-
-To start contributing to Logseq, please read [CONTRIBUTING.md](CONTRIBUTING.md).
-There are ways to contribute [with code](https://github.com/logseq/og/blob/master/CONTRIBUTING.md#code-contributions) and [without code](https://github.com/logseq/og/blob/master/CONTRIBUTING.md#-how-can-i-help). We welcome all
-contributions, big or small, and we appreciate your time and effort in helping
-us improve Logseq. We look forward to your contributions 🚀
-
-### 🛠️ Setting Up a Development Environment
-
-If you want to set up a development environment for the Logseq web or desktop app, please refer to the [Develop Logseq](docs/develop-logseq.md) guide for macOS/Linux users and the [Develop Logseq on Windows](docs/develop-logseq-on-windows.md) guide for Windows users.
-
-In addition to these guides, you can also find other helpful resources in the [docs/](docs/) folder, such as the [Guide for Contributing to Translations](docs/contributing-to-translations.md), the [Docker Web App Guide](docs/docker-web-app-guide.md) and the [mobile development guide](docs/develop-logseq-on-mobile.md)
-
-## ✨ Inspiration
-
-Logseq is inspired by several unique tools and projects, including [Roam Research](https://roamresearch.com/), [Org Mode](https://orgmode.org/), [TiddlyWiki](https://tiddlywiki.com/), [Workflowy](https://workflowy.com/), and [Cuekeeper](https://github.com/talex5/cuekeeper).
-
-We owe a huge debt of gratitude to the developers and creators of these projects, and we hope that Logseq can continue to build on their innovative ideas and make them accessible to a broader audience.
-
-Thank you to all those who inspire us, and we look forward to seeing what the Logseq community will create with this tool!
-
-Logseq is also made possible by the following projects:
-
-* [Clojure & ClojureScript](https://clojure.org/) - A dynamic, functional, general-purpose programming language
-* [DataScript](https://github.com/tonsky/datascript) - An immutable database and Datalog query-engine for Clojure,
-ClojureScript and JS
-* [OCaml](https://ocaml.org/) & [Angstrom](https://github.com/inhabitedtype/angstrom), for the document parser [mldoc](https://github.com/logseq/mldoc)
-* [isomorphic-git](https://isomorphic-git.org/) - A pure JavaScript implementation of Git for NodeJS and web browsers
-* [SCI](https://github.com/borkdude/sci) - A Small Clojure Interpreter
-
-# 🙏 Thank You
-
-We want to express our sincere gratitude to our [Open Collective](https://opencollective.com/logseq) **sponsors**, **backers**, and **contributors**. Your support and contributions allow us to continue developing and improving Logseq. Thank you for being a part of our community and helping us make Logseq the best it can be!
-
-## 💎 Sponsors
-
-<p align="center">
-    <a href="https://opencollective.com/logseq#sponsor"> [Become a sponsor]</a>
-</p>
-<p align="center">
-    <a href="https://opencollective.com/logseq" alt="Sponsors on Open Collective">
-        <img src="https://opencollective.com/logseq/tiers/sponsors.svg?avatarHeight=42&width=600"/></a>
-</p>
-
-## 🌟 Contributors
-
-<p align="center">
-    <a href="https://github.com/logseq/og/graphs/contributors">
-        <img src="https://contrib.rocks/image?repo=logseq/logseq&max=300&columns=14" width="600"/></a>
-</p>
-
-## 🫶 Backers
-
-<p align="center">
-    <a href="https://opencollective.com/logseq" alt="Backers on Open Collective">
-        <img src="https://opencollective.com/logseq/tiers/backers.svg?avatarHeight=24&width=600"/></a>
-</p>
-
-<!-- JetBrains Logo -->
-<p align="center">
-    <a href="https://jetbrains.com" alt="JetBrains">
-        <img src="docs/assets/jetbrains.svg"/></a>
-</p>
-
-<!-- ProductHunt Review Button -->
-<p align="center">
-    <a href="https://www.producthunt.com/posts/logseq?utm_source=badge-review&utm_medium=badge&utm_souce=badge-logseq#discussion-body"
-    target="_blank"><img
-        src="https://api.producthunt.com/widgets/embed-image/v1/review.svg?post_id=298158&theme=dark"
-        align="center"
-        alt="Logseq - Your joyful, private digital garden | Product Hunt" style="width: 250px; height: 54px;"
-        width="250" height="54"/></a>
-</p>
+沿用上游的授權條款，見 [LICENSE.md](LICENSE.md)。
