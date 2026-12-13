@@ -17,3 +17,5 @@
 
 ## 已知陷阱
 - **一定用 `electron-watch`，不要用 `watch`**：`watch` 少了 `:asset-path "./js"`，Electron 視窗會白屏。
+- **其他裝置連不進開發伺服器**：3001 與 9630 只監聽 `127.0.0.1`，因此 `docs/develop-logseq-on-mobile.md` 的區網熱重載不能用。原因見 `shadow-cljs.edn` 註解。
+- **瀏覽器開發模式下 `/static/...` 會 404**（KaTeX、mhchem、reveal.js）：3001 只提供 `static/`，避免 `.shadow-cljs/server.token` 外洩，原因同上。Electron 開發走 `lsp://`，不受影響。
