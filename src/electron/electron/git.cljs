@@ -4,12 +4,12 @@
   refs/logseq-og-se/<name> of that repo and never touches the repo's HEAD,
   index, branches or working tree.
 
-  Every graph command runs against a private git dir (the shadow dir) whose
-  `commondir` points at the repo, so refs and objects are shared, and whose
+  Every graph command runs against a private git dir (the shadow dir), kept
+  inside the repo's own git dir the way git keeps its worktrees. Its
+  `commondir` points back at the repo, so refs and objects are shared, and its
   HEAD is rewritten to the graph's ref before each command. Git is the one on
   PATH."
   (:require ["child_process" :as child-process]
-            ["crypto" :as crypto]
             ["fs-extra" :as fs]
             ["path" :as node-path]
             [cljs.reader :as reader]
@@ -117,17 +117,30 @@
     (fs/writeFileSync f content)))
 
 (defn- ensure-shadow-dir!
+  "<common>/logseq-og-se/<ref name>. Holds only state such as HEAD and the
+  index, so it can be deleted and is recreated on the next command."
   [common ref-name]
-  (let [key (-> (crypto/createHash "md5")
-                (.update (str (string/lower-case common) "\n" ref-name))
-                (.digest "hex"))
-        dir (node-path/join (utils/get-ls-dotdir-root) "git-shadow" key)]
+  (let [dir (node-path/join common "logseq-og-se" ref-name)]
     (fs/ensureDirSync dir)
     ;; HEAD is reset on every call, so whatever a command did to it, the next
     ;; one is back on the graph's ref.
     (write-if-changed! (node-path/join dir "HEAD") (str "ref: " ref-namespace ref-name "\n"))
-    (write-if-changed! (node-path/join dir "commondir") (str common "\n"))
+    (write-if-changed! (node-path/join dir "commondir") "../..\n")
     dir))
+
+(defn- context-args
+  [{:keys [git-dir graph]} args]
+  (concat [(str "--git-dir=" git-dir) (str "--work-tree=" graph)
+           "-c" "core.quotepath=false" "-c" "core.safecrlf=false"]
+          args))
+
+(defn- ensure-index!
+  "Fills a missing index from the graph's ref. Against an empty one, a plugin's
+  `commit` without a prior `add` would record every file as deleted. Fails
+  harmlessly while the ref has no commits."
+  [{:keys [git-dir graph] :as ctx}]
+  (when-not (fs/existsSync (node-path/join git-dir "index"))
+    (exec (context-args ctx ["read-tree" "HEAD"]) graph)))
 
 (defn- resolve-context
   "Resolves the graph's git context, or nil when the graph is not bound."
@@ -136,16 +149,12 @@
     (let [repo-path (node-path/resolve graph-path repo)]
       (if-not (fs/existsSync repo-path)
         (p/rejected (str "The bound git repo does not exist: " repo-path))
-        (p/let [common (common-dir repo-path)]
-          {:graph graph-path
-           :ref ref
-           :git-dir (ensure-shadow-dir! common ref)})))))
-
-(defn- context-args
-  [{:keys [git-dir graph]} args]
-  (concat [(str "--git-dir=" git-dir) (str "--work-tree=" graph)
-           "-c" "core.quotepath=false" "-c" "core.safecrlf=false"]
-          args))
+        (p/let [common (common-dir repo-path)
+                ctx {:graph graph-path
+                     :ref ref
+                     :git-dir (ensure-shadow-dir! common ref)}
+                _ (ensure-index! ctx)]
+          ctx)))))
 
 (defn- run-in-context!
   [ctx args]
