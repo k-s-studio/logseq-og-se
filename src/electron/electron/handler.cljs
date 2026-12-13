@@ -514,10 +514,6 @@
   (when (seq command)
     (git/raw! (utils/get-graph-dir repo) command)))
 
-(defmethod handle :runGitWithinCurrentGraph [_ [_ {:keys [repo command]}]]
-  (when (seq command)
-    (git/run-git2! (utils/get-graph-dir repo) (clj->js command))))
-
 (defmethod handle :gitBinding [_ [_ repo]]
   (when-let [graph-path (utils/get-graph-dir repo)]
     (git/get-binding graph-path)))

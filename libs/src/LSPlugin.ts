@@ -441,9 +441,7 @@ export interface IAppProxy {
   openExternalLink: (url: string) => Promise<void>
 
   /**
-   * @deprecated Using `logseq.Git.execCommand`
-   * Runs the system git against the current graph's ref (refs/logseq-og-se/<name>)
-   * in the repo bound in Settings > Version control.
+   * @deprecated Not supported in Logseq-OG-SE: runs nothing and always rejects.
    * @param args
    */
   execGitCommand: (args: string[]) => Promise<string>
@@ -862,8 +860,8 @@ export interface IDBProxy {
 export interface IGitProxy {
   /**
    * @added 0.0.2
-   * Runs the system git against the current graph's ref (refs/logseq-og-se/<name>)
-   * in the repo bound in Settings > Version control.
+   * @deprecated Not supported in Logseq-OG-SE: runs nothing and always resolves
+   * a failed result (exitCode 128).
    * @param args
    */
   execCommand: (args: string[]) => Promise<IGitResult>

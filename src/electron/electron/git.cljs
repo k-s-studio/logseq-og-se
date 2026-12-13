@@ -135,9 +135,9 @@
           args))
 
 (defn- ensure-index!
-  "Fills a missing index from the graph's ref. Against an empty one, a plugin's
-  `commit` without a prior `add` would record every file as deleted. Fails
-  harmlessly while the ref has no commits."
+  "Fills a missing index from the graph's ref. Against an empty one, a git
+  command typed by the user would see every file as deleted. Fails harmlessly
+  while the ref has no commits."
   [{:keys [git-dir graph] :as ctx}]
   (when-not (fs/existsSync (node-path/join git-dir "index"))
     (exec (context-args ctx ["read-tree" "HEAD"]) graph)))
@@ -162,18 +162,6 @@
 
 ;; ---------------------------------------------------------------------------
 ;; Public commands
-
-(defn run-git2!
-  "Runs `args` against the graph's ref. Resolves {stdout, stderr, exitCode}
-  for the plugin API; an unbound graph or a missing git is reported the same
-  way, with exitCode 128."
-  [graph-path args]
-  (let [failed (fn [msg] #js {:stdout "" :stderr (str msg) :exitCode 128})]
-    (if-let [ctx (resolve-context graph-path)]
-      (-> (p/let [ctx ctx]
-            (exec (context-args ctx (js->clj args)) graph-path))
-          (p/catch failed))
-      (p/resolved (failed not-bound-error)))))
 
 (defn- add-all!
   [ctx]
