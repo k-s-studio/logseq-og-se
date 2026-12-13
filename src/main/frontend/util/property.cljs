@@ -223,105 +223,100 @@
 (defn insert-property
   "Only accept nake content (without any indentation)"
   ([format content key value]
-   (cond
-     (not (string? content))
-     nil
+   (when (string? content)
+     (if (and (= format :markdown) (frontmatter/frontmatter? content))
+       (frontmatter/set-property content key value)
+       (let [ast (content/get-ast content format)
+             title? (content/has-title? content format)
+             ;; Exclude Raw_Html/Hiccup so multi-line HTML/Hiccup blocks get the
+             ;; property on line 1 (Property_Drawer) instead of inside the tag/form.
+             ;; See https://github.com/logseq/og/issues/35
+             insert-after-title? (and title?
+                                      (not (contains? #{"Raw_Html" "Hiccup"}
+                                                      (ffirst (map first ast)))))
+             has-properties? (or (and title?
+                                      (or (mldoc/properties? (second ast))
+                                          (mldoc/properties? (second
+                                                              (remove
+                                                               (fn [[x _]]
+                                                                 (contains? #{"Hiccup" "Raw_Html"} (first x)))
+                                                               ast)))))
+                                 (mldoc/properties? (first ast)))
+             lines (string/split-lines content)
+             [title body] (content/get-title&body content format)
+             scheduled (filter #(string/starts-with? % "SCHEDULED") lines)
+             deadline (filter #(string/starts-with? % "DEADLINE") lines)
+             body-without-timestamps (filter
+                                      #(not (or (string/starts-with? % "SCHEDULED")
+                                                (string/starts-with? % "DEADLINE")))
+                                      (string/split-lines body))
+             org? (= :org format)
+             key (string/lower-case (name key))
+             value (string/trim (str value))
+             start-idx (.indexOf lines properties-start)
+             end-idx (.indexOf lines properties-end)
+             result (cond
+                      (and org? (not has-properties?))
+                      (let [properties (build-properties-str format {key value})]
+                        (if title
+                          (string/join "\n" (concat [title] scheduled deadline [properties] body-without-timestamps))
+                          (str properties "\n" content)))
 
-     (and (= format :markdown) (frontmatter/frontmatter? content))
-     (frontmatter/set-property content key value)
+                      (and has-properties? (>= start-idx 0) (> end-idx 0) (> end-idx start-idx))
+                      (let [exists? (atom false)
+                            before (subvec lines 0 start-idx)
+                            middle (doall
+                                    (->> (subvec lines (inc start-idx) end-idx)
+                                         (mapv (fn [text]
+                                                 (let [[k v] (gp-util/split-first ":" (subs text 1))]
+                                                   (if (and k v)
+                                                     (let [key-exists? (= k key)
+                                                           _ (when key-exists? (reset! exists? true))
+                                                           v (if key-exists? value v)]
+                                                       (str ":" k ": "  (string/trim v)))
+                                                     text))))))
+                            middle (if @exists? middle (conj middle (str ":" key ": "  value)))
+                            after (subvec lines (inc end-idx))
+                            lines (concat before [properties-start] middle [properties-end] after)]
+                        (string/join "\n" lines))
 
-     :else
-     (let [ast (content/get-ast content format)
-           title? (content/has-title? content format)
-           ;; Exclude Raw_Html/Hiccup so multi-line HTML/Hiccup blocks get the
-           ;; property on line 1 (Property_Drawer) instead of inside the tag/form.
-           ;; See https://github.com/logseq/og/issues/35
-           insert-after-title? (and title?
-                                    (not (contains? #{"Raw_Html" "Hiccup"}
-                                                    (ffirst (map first ast)))))
-           has-properties? (or (and title?
-                                    (or (mldoc/properties? (second ast))
-                                        (mldoc/properties? (second
-                                                            (remove
-                                                             (fn [[x _]]
-                                                               (contains? #{"Hiccup" "Raw_Html"} (first x)))
-                                                             ast)))))
-                               (mldoc/properties? (first ast)))
-           lines (string/split-lines content)
-           [title body] (content/get-title&body content format)
-           scheduled (filter #(string/starts-with? % "SCHEDULED") lines)
-           deadline (filter #(string/starts-with? % "DEADLINE") lines)
-           body-without-timestamps (filter
-                                    #(not (or (string/starts-with? % "SCHEDULED")
-                                              (string/starts-with? % "DEADLINE")))
-                                    (string/split-lines body))
-           org? (= :org format)
-           key (string/lower-case (name key))
-           value (string/trim (str value))
-           start-idx (.indexOf lines properties-start)
-           end-idx (.indexOf lines properties-end)
-           result (cond
-                    (and org? (not has-properties?))
-                    (let [properties (build-properties-str format {key value})]
-                      (if title
-                        (string/join "\n" (concat [title] scheduled deadline [properties] body-without-timestamps))
-                        (str properties "\n" content)))
+                      (not org?)
+                      (let [exists? (atom false)
+                            sym (str gp-property/colons " ")
+                            new-property-s (str key sym value)
+                            property-f simplified-property?
+                            groups (partition-by property-f lines)
+                            compose-lines (fn []
+                                            (mapcat (fn [lines]
+                                                      (if (property-f (first lines))
+                                                        (let [lines (doall
+                                                                     (mapv (fn [text]
+                                                                             (let [[k v] (gp-util/split-first sym text)]
+                                                                               (if (and k v)
+                                                                                 (let [key-exists? (= k key)
+                                                                                       _ (when key-exists? (reset! exists? true))
+                                                                                       v (if key-exists? value v)]
+                                                                                   (str k sym  (string/trim v)))
+                                                                                 text)))
+                                                                           lines))
+                                                              lines (if @exists? lines (conj lines new-property-s))]
+                                                          lines)
+                                                        lines))
+                                                    groups))
+                            lines (cond
+                                    has-properties?
+                                    (compose-lines)
 
-                    (and has-properties? (>= start-idx 0) (> end-idx 0) (> end-idx start-idx))
-                    (let [exists? (atom false)
-                          before (subvec lines 0 start-idx)
-                          middle (doall
-                                  (->> (subvec lines (inc start-idx) end-idx)
-                                       (mapv (fn [text]
-                                               (let [[k v] (gp-util/split-first ":" (subs text 1))]
-                                                 (if (and k v)
-                                                   (let [key-exists? (= k key)
-                                                         _ (when key-exists? (reset! exists? true))
-                                                         v (if key-exists? value v)]
-                                                     (str ":" k ": "  (string/trim v)))
-                                                   text))))))
-                          middle (if @exists? middle (conj middle (str ":" key ": "  value)))
-                          after (subvec lines (inc end-idx))
-                          lines (concat before [properties-start] middle [properties-end] after)]
-                      (string/join "\n" lines))
+                                    insert-after-title?
+                                    (cons (first lines) (cons new-property-s (rest lines)))
 
-                    (not org?)
-                    (let [exists? (atom false)
-                          sym (str gp-property/colons " ")
-                          new-property-s (str key sym value)
-                          property-f simplified-property?
-                          groups (partition-by property-f lines)
-                          compose-lines (fn []
-                                          (mapcat (fn [lines]
-                                                    (if (property-f (first lines))
-                                                      (let [lines (doall
-                                                                   (mapv (fn [text]
-                                                                           (let [[k v] (gp-util/split-first sym text)]
-                                                                             (if (and k v)
-                                                                               (let [key-exists? (= k key)
-                                                                                     _ (when key-exists? (reset! exists? true))
-                                                                                     v (if key-exists? value v)]
-                                                                                 (str k sym  (string/trim v)))
-                                                                               text)))
-                                                                         lines))
-                                                            lines (if @exists? lines (conj lines new-property-s))]
-                                                        lines)
-                                                      lines))
-                                                  groups))
-                          lines (cond
-                                  has-properties?
-                                  (compose-lines)
+                                    :else
+                                    (cons new-property-s lines))]
+                        (string/join "\n" lines))
 
-                                  insert-after-title?
-                                  (cons (first lines) (cons new-property-s (rest lines)))
-
-                                  :else
-                                  (cons new-property-s lines))]
-                      (string/join "\n" lines))
-
-                    :else
-                    content)]
-       (string/trimr result)))))
+                      :else
+                      content)]
+         (string/trimr result))))))
 
 (defn insert-properties
   [format content kvs]

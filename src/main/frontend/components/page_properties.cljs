@@ -16,12 +16,13 @@
             [logseq.shui.ui :as shui]
             [rum.core :as rum]))
 
-(def ^:private built-in-labels
-  [["tags" :page-property/tags]
-   ["alias" :page-property/alias]
-   ["icon" :page-property/icon]
-   ["public" :page-property/public]
-   ["exclude-from-graph-view" :page-property/exclude-from-graph-view]])
+(defn- built-in-labels
+  []
+  [["tags" (t :page-property/tags)]
+   ["alias" (t :page-property/alias)]
+   ["icon" (t :page-property/icon)]
+   ["public" (t :page-property/public)]
+   ["exclude-from-graph-view" (t :page-property/exclude-from-graph-view)]])
 
 (def ^:private excluded
   "Title is edited in place, filters belong to the linked references"
@@ -29,10 +30,11 @@
 
 (defn- property-items
   []
-  (let [built-in (set (map first built-in-labels))]
+  (let [labels (built-in-labels)
+        built-in (set (map first labels))]
     (concat
-     (for [[k label] built-in-labels]
-       {:value k :label (t label)})
+     (for [[k label] labels]
+       {:value k :label label})
      (->> (search/get-all-properties)
           (remove #(or (built-in %) (excluded %)))
           (sort)
@@ -158,7 +160,7 @@
        [:<>
         [:div.flex.flex-row.items-center.gap-2.px-2.pb-1.text-sm
          [:a.opacity-50.hover:opacity-100 {:data-property k :on-click #(reset! *key nil)} (ui/icon "arrow-left" {:size 15})]
-         [:span.flex-1.font-medium (if-let [label (get (into {} built-in-labels) k)] (t label) k)]
+         [:span.flex-1.font-medium (get (into {} (built-in-labels)) k k)]
          (when (seq (page-property/get-property page-name k))
            [:a.opacity-50.hover:opacity-100
             {:title (t :page-property/remove)
