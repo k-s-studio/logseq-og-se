@@ -868,4 +868,17 @@
   :dev/show-block-ast              "(Dev) Show block AST"
   :dev/show-page-data              "(Dev) Show page data"
   :dev/show-page-ast               "(Dev) Show page AST"
-  :window/close                    "Close window"}}
+  :window/close                    "Close window"}
+ :page-property/set-property "Set property"
+ :page-property/add-or-change "Add or change property"
+ :page-property/create "Create property “{1}”"
+ :page-property/tags "Tags"
+ :page-property/alias "Alias"
+ :page-property/icon "Icon"
+ :page-property/public "Make public for publishing"
+ :page-property/exclude-from-graph-view "Exclude from graph view"
+ :page-property/value-placeholder "Value, press Enter to save"
+ :page-property/add-item "Add “{1}”"
+ :page-property/search-page "Search or add a page"
+ :page-property/remove "Remove property"
+ :page-property/invalid-name "“{1}” can't be used as a property name"}

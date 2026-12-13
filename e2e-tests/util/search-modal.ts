@@ -1,4 +1,4 @@
-import { Page, Locator, ElementHandle } from '@playwright/test'
+import { expect, Page, Locator, ElementHandle } from '@playwright/test'
 import { randomString } from './basic'
 
 export async function closeSearchBox(page: Page): Promise<void> {
@@ -19,6 +19,8 @@ export async function createRandomPage(page: Page) {
     await page.waitForSelector(`h1 >> text="${randomTitle}"`, { state: 'visible' })
     // wait for textarea of first block
     await page.waitForSelector('textarea >> nth=0', { state: 'visible' })
+    // it is shown before it takes keyboard input
+    await expect(page.locator('textarea >> nth=0')).toBeFocused()
 
     return randomTitle;
 }
@@ -32,6 +34,8 @@ export async function createPage(page: Page, page_name: string) {// Click #searc
     await page.keyboard.press('Enter', { delay: 100 })
     // wait for textarea of first block
     await page.waitForSelector('textarea >> nth=0', { state: 'visible' })
+    // it is shown before it takes keyboard input
+    await expect(page.locator('textarea >> nth=0')).toBeFocused()
 
     return page_name;
 }

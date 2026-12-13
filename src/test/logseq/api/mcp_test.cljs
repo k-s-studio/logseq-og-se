@@ -28,13 +28,13 @@
   []
   (load-test-files
    [(file "pages/tagged.md"
-          "tags:: book"
+          "---" "tags: book" "---"
           ""
           "- reads #alpha, see [[beta]]"
           "\t- and #[[two words]]"
           "- `#in-code` #empty #nofile #nick")
-    (file "pages/aliased.md" "tags:: books" "" "- a")
-    (file "pages/book.md" "alias:: books" "" "- about books")
+    (file "pages/aliased.md" "---" "tags: books" "---" "" "- a")
+    (file "pages/book.md" "---" "alias: books" "---" "" "- about books")
     (file "pages/mention.md" "- only mentions #book")
     (file "pages/alpha.md" "- #gamma")
     (file "pages/beta.md" "- b")
@@ -42,7 +42,7 @@
     (file "pages/in-code.md" "- c")
     (file "pages/gamma.md" "- back to #tagged and #alpha")
     (file "pages/empty.md" "- " "- ")
-    (file "pages/real.md" "alias:: nick" "" "- the real page")
+    (file "pages/real.md" "---" "alias: nick" "---" "" "- the real page")
     (file "journals/2026_11_30.md" "- today #alpha")]))
 
 (defn- summary
@@ -76,12 +76,22 @@
            (:omitted (mcp/tagged-content "book" {:maxChars 1}))))))
 
 (deftest hashtag-in-page-property-is-followed
-  (load-test-files [(file "pages/one.md" "tags:: #topic" "" "- x")
+  (load-test-files [(file "pages/one.md" "---" "tags: #topic" "---" "" "- x")
                     (file "pages/topic.md" "- the topic")])
   (is (= ["one" "topic"]
          (summary (mcp/tagged-content "topic" {:depth 1})))))
 
+(deftest page-tags-come-from-the-start-of-the-file
+  (load-test-files [(file "pages/old.md" "tags:: topic" "" "- x")
+                    (file "pages/hidden.md" "tags:: topic, whisper" "" "- x")
+                    (file "pages/list.md" "---" "tags:" "  - topic" "---" "- y")
+                    (file "pages/block.md" "- tags:: topic")])
+  (is (= #{"old" "list"} (set (summary (mcp/tagged-content "topic" {}))))))
+
 (deftest properties-are-stripped
+  (is (= "- a\n  ---\n- b"
+         (mcp/strip-properties "---\ntitle: t\ntags:\n  - x\nnote: kept nowhere\n---\n\n- a\n  ---\n- b"))
+      "frontmatter goes as a whole, other --- lines stay")
   (is (= "- a\n\t- b\n- c"
          (mcp/strip-properties
           (str "tags:: x, y\nalias:: z\n\n"
@@ -138,7 +148,7 @@
   (state/set-config! test-helper/test-db {})
   (load-test-files
    [(file "pages/open.md"
-          "tags:: topic"
+          "---" "tags: topic" "---"
           ""
           "- visible #linked"
           "- secret block #leak"
@@ -146,11 +156,11 @@
           "\t- secret child"
           "- tagged inline #whisper and [[whisper]] stays"
           "- last")
-    (file "pages/closed.md" "tags:: topic, Whisper" "" "- closed page")
+    (file "pages/closed.md" "---" "tags: topic, Whisper" "---" "" "- closed page")
     (file "pages/linked.md" "- linked #closed")
     (file "pages/leak.md" "- only linked from a hidden block")
-    (file "pages/other.md" "tags:: topic" "" "- x" "  tags:: private")
-    (file "journals/2026_11_29.md" "tags:: whisper" "" "- hidden day")]))
+    (file "pages/other.md" "---" "tags: topic" "---" "" "- x" "  tags:: private")
+    (file "journals/2026_11_29.md" "---" "tags: whisper" "---" "" "- hidden day")]))
 
 (deftest hidden-tags-leave-out-pages-and-blocks
   (load-hidden-graph!)
@@ -244,13 +254,13 @@
            ["Nov 30th, 2026" "- x" #"journal"]
            ["new" "title:: other\n\n- x" #"title property"]
            ["new" "- title:: other" #"title property"]
-           ["new" "---\ntitle: other\n---\n- x" #"title property"]]]
+           ["new" "---\ntags:\n  - a\nTitle: other\n---\n- x" #"title property"]]]
     (is (thrown-with-msg? js/Error message (mcp/check-new-page title content))
         (pr-str title content))))
 
 (deftest-async create-page-writes-the-file-and-loads-it
   (let [disk (atom {})
-        content "tags:: made\n\n- hello"]
+        content "---\ntags: [made]\n---\n\n- hello"]
     ;; set explicitly, other test namespaces leave their own config behind
     (state/set-config! test-helper/test-db {:file/name-format :triple-lowbar})
     (test-helper/with-reset reset

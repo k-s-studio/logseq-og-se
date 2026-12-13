@@ -10,6 +10,7 @@
             [datascript.core :as d]
             [logseq.graph-parser.text :as text]
             [logseq.graph-parser.util :as gp-util]
+            [logseq.graph-parser.frontmatter :as frontmatter]
             [logseq.graph-parser.mldoc :as gp-mldoc]
             [logseq.graph-parser.block :as gp-block]
             [logseq.graph-parser.property :as gp-property]
@@ -190,6 +191,10 @@
              (:block/invalid-properties (first blocks))
              (:block/properties-text-values (first blocks))]
             [properties [] {}])
+          ;; The tags of a Markdown page are declared in its frontmatter only
+          tags? (or (= format :org) (frontmatter/frontmatter? content))
+          properties (cond-> properties (not tags?) (dissoc :tags))
+          properties-text-values (cond-> properties-text-values (not tags?) (dissoc :tags))
           page-map (build-page-map properties invalid-properties properties-text-values file page page-name (assoc options' :from-page page))
           namespace-pages (let [page (:block/original-name page-map)]
                             (when (text/namespace-page? page)
@@ -214,11 +219,14 @@
       (log/error :exception e))))
 
 (defn extract
-  "Extracts pages, blocks and ast from given file"
+  "Extracts pages, blocks and ast from given file. key:: value lines that a
+  Markdown file starts with are read as frontmatter, so that is what the next
+  save of the page writes."
   [file-path content {:keys [user-config verbose] :or {verbose true} :as options}]
   (if (string/blank? content)
     []
     (let [format (gp-util/get-format file-path)
+          content (cond-> content (= format :markdown) frontmatter/from-properties)
           _ (when verbose (println "Parsing start: " file-path))
           ast (gp-mldoc/->edn content (gp-mldoc/default-config format
                                         ;; {:parse_outline_only? true}

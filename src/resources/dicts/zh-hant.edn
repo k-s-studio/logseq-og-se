@@ -358,4 +358,17 @@
  :command.ui/toggle-document-mode        "切換文檔模式"
  :command.ui/toggle-theme                "“在暗色/亮色主題之間切換”"
  :command.ui/toggle-right-sidebar        "啟用/關閉右側欄"
- :command.go/journals                    "跳轉到日記"}
+ :command.go/journals                    "跳轉到日記"
+ :page-property/set-property "設定屬性"
+ :page-property/add-or-change "新增或變更屬性"
+ :page-property/create "建立屬性「{1}」"
+ :page-property/tags "標籤"
+ :page-property/alias "別名"
+ :page-property/icon "圖示"
+ :page-property/public "發布時公開"
+ :page-property/exclude-from-graph-view "從圖譜檢視排除"
+ :page-property/value-placeholder "輸入值，按 Enter 儲存"
+ :page-property/add-item "新增「{1}」"
+ :page-property/search-page "搜尋或新增頁面"
+ :page-property/remove "移除屬性"
+ :page-property/invalid-name "「{1}」不能作為屬性名稱"}

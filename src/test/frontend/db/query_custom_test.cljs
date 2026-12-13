@@ -39,7 +39,7 @@
                                         (task ?b #{"LATER"})]})))
         "advanced query with an :in works")
 
-    (is (= ["foo:: bar\n" "b3"]
+    (is (= ["---\nfoo: bar\n---\n" "b3"]
            (map :block/content
                 (custom-query {:query '[:find (pull ?b [*])
                                         :in $ ?query %

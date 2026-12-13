@@ -1,6 +1,7 @@
 (ns frontend.components.journal
   (:require [clojure.string :as string]
             [frontend.components.page :as page]
+            [frontend.components.page-properties :as page-properties]
             [frontend.components.reference :as reference]
             [frontend.components.scheduled-deadlines :as scheduled]
             [frontend.date :as date]
@@ -37,6 +38,8 @@
     [:div.flex-1.journal.page (cond-> {}
                                 data-page-tags
                                 (assoc :data-page-tags data-page-tags))
+
+     (page-properties/title-actions page)
 
      (ui/foldable
       [:a.initial-color.title.journal-title

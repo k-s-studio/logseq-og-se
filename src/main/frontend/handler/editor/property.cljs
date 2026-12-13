@@ -8,6 +8,7 @@
             [frontend.state :as state]
             [frontend.util :as util]
             [frontend.util.drawer :as drawer]
+            [frontend.util.page-property :as page-property]
             [frontend.util.property :as property]
             [goog.object :as gobj]
             [logseq.graph-parser.util :as gp-util]))
@@ -87,6 +88,7 @@
                                       (map last items))]
            (when-let [block (db/entity [:block/uuid block-id])]
              (let [format (:block/format block)
+                   pre-block (db/pull (:db/id block))
                    content (:block/content block)
                    properties (:block/properties block)
                    properties-text-values (:block/properties-text-values block)
@@ -109,7 +111,10 @@
                           :block/properties-order property-ks
                           :block/properties-text-values properties-text-values
                           :block/content content}]
-               (outliner-core/save-block! block)))))))
+               (outliner-core/save-block!
+                (if (and (= format :markdown) (:block/pre-block? pre-block))
+                  (page-property/with-properties pre-block new-properties)
+                  block))))))))
 
     (let [block-id (ffirst col)
           block-id (if (string? block-id) (uuid block-id) block-id)

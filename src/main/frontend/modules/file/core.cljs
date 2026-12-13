@@ -38,10 +38,6 @@
         heading (:heading properties)
         markdown? (= :markdown format)
         content (or content "")
-        pre-block? (or pre-block?
-                       (and (= page parent left) ; first block
-                            markdown?
-                            (string/includes? (first (string/split-lines content)) ":: ")))
         content (cond
                   pre-block?
                   (let [content (string/trim content)]

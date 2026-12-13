@@ -13,6 +13,7 @@
             [frontend.state :as state]
             [frontend.util :as util]
             [frontend.util.property :as property]
+            [logseq.graph-parser.frontmatter :as frontmatter]
             [logseq.graph-parser.util :as gp-util]
             [cljs.spec.alpha :as s]))
 
@@ -170,13 +171,25 @@
                             (:block/pre-block? m))
                       (let [properties (:block/properties m)
                             alias (set (:alias properties))
+                            org? (= :org (or (:block/format m) (:block/format block-entity)))
+                            content (or (:block/content m) (:block/content block-entity))
+                            frontmatter? (or org? (frontmatter/frontmatter? content))
+                            page-attributes
+                            (fn [properties]
+                              (cond
+                                frontmatter? properties
+                                ;; the tags of a Markdown page are declared in its frontmatter only
+                                (:block/pre-block? m) (dissoc properties :tags)
+                                ;; no longer the properties of the page
+                                :else {}))
+                            properties (page-attributes properties)
                             tags (set (:tags properties))
                             alias (map (fn [p] {:block/name (util/page-name-sanity-lc p)}) alias)
                             tags (map (fn [p] {:block/name (util/page-name-sanity-lc p)}) tags)
                             deleteable-page-attributes {:block/alias alias
                                                         :block/tags tags
                                                         :block/properties properties
-                                                        :block/properties-text-values (:block/properties-text-values m)}
+                                                        :block/properties-text-values (page-attributes (:block/properties-text-values m))}
                             ;; Retract page attributes to allow for deletion of page attributes
                             page-retractions
                             (mapv #(vector :db/retract (:db/id e) %) (keys deleteable-page-attributes))]

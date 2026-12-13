@@ -12,6 +12,7 @@
             [cljs-bean.core :as bean]
             [logseq.graph-parser.utf8 :as utf8]
             [clojure.string :as string]
+            [logseq.graph-parser.frontmatter :as frontmatter]
             [logseq.graph-parser.util :as gp-util]
             [logseq.graph-parser.config :as gp-config]
             [logseq.graph-parser.schema.mldoc :as mldoc-schema]))
@@ -130,6 +131,28 @@
         (cons [["Properties" properties] nil] other-ast)
         original-ast))))
 
+(defn- org-config?
+  [config]
+  (= "Org" (gobj/get (js/JSON.parse config) "format")))
+
+(defn- with-frontmatter-properties
+  "mldoc splits frontmatter into lines, so it gets YAML lists wrong. Takes the
+  properties from our own reading of it instead."
+  [ast content config]
+  (if-let [properties (when-not (org-config? config) (frontmatter/properties content))]
+    (let [ks (set (map (comp string/lower-case first) properties))
+          [type directives] (ffirst ast)
+          collected? (= "Properties" type)
+          ;; mldoc leaves the quotes on quoted keys
+          known? #(ks (string/replace (string/lower-case %) #"^['\"]|['\"]$" ""))
+          ;; directives from elsewhere in the content
+          others (when collected?
+                   (remove (fn [[k v]] (or (known? k) (string/blank? v))) directives))
+          properties (map (fn [[k v]] [k v (get-references v config)]) properties)]
+      (cons [["Properties" (concat properties others)] nil]
+            (if collected? (rest ast) ast)))
+    ast))
+
 (defn ->edn
   {:malli/schema [:=> [:cat :string :string] mldoc-schema/block-ast-with-pos-coll-schema]}
   [content config]
@@ -141,7 +164,8 @@
             (parse-json config)
             (gp-util/json->clj)
             (update-src-full-content content)
-            (collect-page-properties config)))
+            (collect-page-properties config)
+            (with-frontmatter-properties content config)))
       (catch :default e
         (log/error :unexpected-error e)
         []))

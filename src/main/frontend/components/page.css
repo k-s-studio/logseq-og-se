@@ -253,6 +253,56 @@
   }
 }
 
+/* Above the title, shown while the title area is hovered or the menu is open */
+.ls-page-title-actions {
+  @apply flex h-6 opacity-0;
+
+  transition: opacity .15s;
+
+  :is(.ls-page-title, .journal):hover > &,
+  &:focus-within,
+  &:has(.ls-page-property-menu) {
+    @apply opacity-100;
+  }
+}
+
+.ls-page-property-menu {
+  @apply rounded-md border shadow-lg p-2;
+
+  width: 340px;
+  background-color: var(--ls-primary-background-color);
+  border-color: var(--ls-border-color);
+
+  input[type="text"] {
+    @apply w-full border-0 bg-transparent px-2 py-1;
+
+    box-shadow: none;
+  }
+
+  .cp__select-main {
+    width: auto;
+    margin: 0;
+  }
+
+  .cp__select .input-wrap {
+    height: auto;
+  }
+
+  .cp__select-input {
+    font-size: 1rem;
+  }
+
+  .item-results-wrap,
+  .suggestions {
+    max-height: 320px;
+    overflow-y: auto;
+  }
+
+  .menu-link {
+    @apply rounded;
+  }
+}
+
 a.page-title {
   padding: 0 8px;
   margin-left: -8px;

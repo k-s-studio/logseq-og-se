@@ -38,6 +38,7 @@
             [goog.object :as gobj]
             [lambdaisland.glogi :as log]
             [logseq.db.schema :as db-schema]
+            [logseq.graph-parser.frontmatter :as frontmatter]
             [logseq.graph-parser.block :as gp-block]
             [logseq.graph-parser.config :as gp-config]
             [logseq.graph-parser.property :as gp-property]
@@ -401,7 +402,9 @@
                              {:db/id (:db/id (:block/page b))}) blocks)
                       (set))
         tx       (->> (map (fn [{:block/keys [uuid content properties format] :as block}]
-                             (let [content    (let [content' (replace-old-page! content old-original-name new-name format)]
+                             (let [content    (let [content' (cond-> (replace-old-page! content old-original-name new-name format)
+                                                               (= :markdown format)
+                                                               (frontmatter/rename-tag old-original-name new-name))]
                                                 (when-not (= content' content)
                                                   content'))
                                    properties (let [properties' (walk-replace-old-page! properties old-original-name new-name format)]
@@ -465,14 +468,19 @@
                                            properties-content
                                            (string/includes? (util/page-name-sanity-lc properties-content)
                                                              old-page-name))
-                                  (let [front-matter? (and (property/front-matter? properties-content)
-                                                           (= :markdown (:block/format properties-block)))]
+                                  (if (= :markdown (:block/format properties-block))
+                                    (when (and (:block/pre-block? properties-block)
+                                               (get-in properties-block [:block/properties :title]))
+                                      {:db/id         (:db/id properties-block)
+                                       :block/content (page-property/insert-property :markdown
+                                                                                     properties-content
+                                                                                     :title
+                                                                                     new-name)})
                                     {:db/id         (:db/id properties-block)
                                      :block/content (property/insert-property (:block/format properties-block)
                                                                               properties-content
                                                                               :title
-                                                                              new-name
-                                                                              front-matter?)}))
+                                                                              new-name)}))
             page-txs            [{:db/id               (:db/id page)
                                   :block/uuid          (:block/uuid page)
                                   :block/name          new-page-name
@@ -752,6 +760,17 @@
     (try (reader/read-string properties-str)
          (catch :default e
            (log/error :syntax/filters e)))))
+
+(defn set-page-property!
+  "Sets a property of the page, or removes it when `value` is blank. A new title
+  renames the page."
+  [page-name key value]
+  (let [old-title (:block/original-name (db/entity [:block/name (util/page-name-sanity-lc page-name)]))]
+    (page-property/add-property! page-name key value)
+    (when (and (= "title" (string/lower-case (name key)))
+               (not (string/blank? value))
+               (not= (util/page-name-sanity-lc value) (util/page-name-sanity-lc old-title)))
+      (state/pub-event! [:page/title-property-changed old-title value]))))
 
 (defn save-filter!
   [page-name filter-state]

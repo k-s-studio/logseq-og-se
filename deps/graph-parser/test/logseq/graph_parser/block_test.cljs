@@ -140,8 +140,8 @@
           "Block that links to a block via block properties has correct block ref"))
 
     (testing "Block refs in pre-block"
-      (let [block-ref-via-page-properties (str "page-ref:: " (block-ref/->block-ref id))]
-        (graph-parser/parse-file conn "foo2.md" block-ref-via-page-properties {})
+      (let [block-ref-via-page-properties (str "---\npage-ref: " (block-ref/->block-ref id) "\n---")]
+        (graph-parser/parse-file conn "foo2.md" (str "page-ref:: " (block-ref/->block-ref id)) {})
         (is (contains?
              (set (:block/refs (find-block-for-content @conn block-ref-via-page-properties)))
              {:block/uuid (uuid id)})

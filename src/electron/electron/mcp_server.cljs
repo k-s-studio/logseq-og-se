@@ -67,9 +67,9 @@
     :method "mcp_tagged_content"
     :args (fn [args] #js [(aget args "tag") (read-options args)])
     :config #js {:title "Get Tagged Content"
-                 :description (str "Name and content of all pages whose page property tags:: contains a tag (or an alias of it). Inline #mentions don't make a page match. "
+                 :description (str "Name and content of all pages whose frontmatter tags contain a tag (or an alias of it). Inline #mentions don't make a page match. "
                                    "With depth, also returns the non-blank pages they link to with #. "
-                                   "Content is for reading: page and block properties (key:: value lines) are removed, so it can differ from the file. "
+                                   "Content is for reading: the frontmatter and block properties (key:: value lines) are removed, so it can differ from the file. "
                                    hidden-note)
                  :inputSchema #js {:tag (-> (z/string) (.describe "Tag name, with or without #"))
                                    :depth (depth-schema)
@@ -93,7 +93,7 @@
     :config #js {:title "Get Journal"
                  :description (str "Name and content of the journal page of a date. With depth, also returns the non-blank pages it links to with #. "
                                    "pages is empty when there is no such journal, or when it is hidden: then hidden is true and its file exists, so never create it. "
-                                   "Content is for reading: page and block properties (key:: value lines) are removed, so it can differ from the file. "
+                                   "Content is for reading: the frontmatter and block properties (key:: value lines) are removed, so it can differ from the file. "
                                    hidden-note)
                  :inputSchema #js {:date (-> (z/string) (.describe "YYYY-MM-DD"))
                                    :depth (depth-schema)
@@ -111,7 +111,7 @@
     :config #js {:title "Create Page"
                  :description "Creates a new page from a complete Markdown file. Fails if the page, its file or an alias of that name already exists, and for journal dates. To change an existing page, edit its file instead."
                  :inputSchema #js {:title (-> (z/string) (.describe "Page name, / separates namespaces"))
-                                   :content (-> (z/string) (.describe "Logseq Markdown, preferably an outline of '- ' bullets, children indented with a tab. Page properties such as tags:: go in the first lines. No title:: property."))}}}])
+                                   :content (-> (z/string) (.describe "Logseq Markdown, preferably an outline of '- ' bullets, children indented with a tab. Page properties such as tags go in YAML frontmatter at the very top, e.g. '---\ntags: [a, b]\n---'; a tags:: bullet does not tag the page. No title property."))}}}])
 
 (defn- text-response
   [text error?]

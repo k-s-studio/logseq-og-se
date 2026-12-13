@@ -22,6 +22,7 @@
             [frontend.util.fs :as fs-util]
             [logseq.common.path :as path]
             [logseq.graph-parser.block :as gp-block]
+            [logseq.graph-parser.frontmatter :as frontmatter]
             [logseq.graph-parser.mldoc :as gp-mldoc]
             [logseq.graph-parser.text :as text]
             [logseq.graph-parser.util :as gp-util]
@@ -106,9 +107,10 @@
   #"^[ \t]*(?:[-*][ \t]+)?[^\s:#\[\]`][^\s:]*::(?:[ \t]|$)")
 
 (defn strip-properties
-  "`content` without its page and block property lines, outside code fences"
+  "`content` without its frontmatter, and without its page and block property
+  lines outside code fences"
   [content]
-  (->> (string/split-lines content)
+  (->> (string/split-lines (frontmatter/strip content))
        (reduce (fn [{:keys [fence?] :as acc} line]
                  (let [fence-line? (re-find #"^[ \t]*(?:[-*][ \t]+)?```" line)]
                    (cond-> acc
@@ -123,8 +125,9 @@
 
 ;; Hidden tags
 ;; -----------
-;; Pages and blocks whose tags:: property names a hidden tag are left out of
-;; what the read tools return. Only the property counts, not #tag or [[tag]].
+;; Pages whose frontmatter tags, and blocks whose tags:: property, name a hidden
+;; tag are left out of what the read tools return. Only those count, not #tag or
+;; [[tag]].
 
 (def default-hidden-tags
   "Hidden tags while the graph's config.edn sets no :mcp/hidden-tags"
@@ -154,7 +157,7 @@
        (set)))
 
 (defn- page-hidden?
-  "Whether the page property tags:: of `page` names a hidden tag"
+  "Whether the frontmatter tags of `page` name a hidden tag"
   [names page]
   (boolean (some #(contains? names (:block/name %)) (:block/tags page))))
 
@@ -276,7 +279,7 @@
       (update :omitted (partial mapv #(select-keys % [:name])))))
 
 (defn tagged-content
-  "Pages whose page property `tags::` names `tag` or one of its aliases"
+  "Pages whose frontmatter tags name `tag` or one of its aliases"
   [tag opts]
   (let [repo (current-repo!)
         tag-name (util/page-name-sanity-lc (clean-page-name tag))
@@ -432,7 +435,7 @@
   [content]
   (boolean
    (or (re-find #"(?im)^(?:-[ \t]+)?title::" content)
-       (re-find #"(?i)^---\r?\n(?:(?!---)[^\n]*\n)*?title[ \t]*:" content))))
+       (some (fn [[k _]] (= "title" (string/lower-case k))) (frontmatter/properties content)))))
 
 (defn check-new-page
   "Validates a new page against the db and returns its cleaned up title"
