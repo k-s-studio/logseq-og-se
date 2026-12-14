@@ -89,7 +89,7 @@
         (when (and (= (count blocks) 1)
                    (string/blank? (:block/content block))
                    (not preview?))
-          (editor-handler/edit-block! block :max (:block/uuid block))))))
+          (editor-handler/edit-new-block! block)))))
   state)
 
 (rum/defc page-blocks-inner <

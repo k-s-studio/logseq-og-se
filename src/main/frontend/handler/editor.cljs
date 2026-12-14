@@ -577,6 +577,13 @@
                        (edit-block! last-block 0 id))}))))
    (state/set-editor-op! nil)))
 
+(defn edit-new-block!
+  "Opens the editor of a block that was just created. Both the page and the code
+  that inserts the block do this, so the later one must not replace what has been
+  typed since with the saved, still empty content."
+  [block]
+  (edit-block! block :max (:block/uuid block) {:unless-editing? true}))
+
 (defn api-insert-new-block!
   [content {:keys [page block-uuid sibling? before? properties
                    custom-uuid replace-empty-target? edit-block? ordered-list?]
@@ -653,7 +660,7 @@
                 ;; or failing E2E with a small number of blocks.
                 ;; Should be related to the # of elements in page
                 (js/setTimeout #(edit-block! last-block :max (:block/uuid last-block)) 20)
-                (js/setTimeout #(edit-block! new-block :max (:block/uuid new-block)) 20)))
+                (js/setTimeout #(edit-new-block! new-block) 20)))
             new-block))))))
 
 (defn insert-first-page-block-if-not-exists!

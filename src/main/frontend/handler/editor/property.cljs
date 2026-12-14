@@ -36,14 +36,22 @@
         (or "")
         (subs 0 pos))))
 
+(defn- editing-block?
+  [block]
+  (and (state/get-edit-input-id)
+       (= (:block/uuid block) (:block/uuid (state/get-edit-block)))))
+
 (defn edit-block!
+  "Opens the editor of `block` with its saved content. With :unless-editing?, an
+  editor that is open already is left alone, along with what was typed in it."
   ([block pos id]
    (edit-block! block pos id nil))
-  ([block pos id {:keys [custom-content tail-len retry-times]
+  ([block pos id {:keys [custom-content tail-len retry-times unless-editing?]
                   :or {tail-len 0
                        retry-times 0}
                   :as opts}]
-   (when-not (> retry-times 2)
+   (when-not (or (> retry-times 2)
+                 (and unless-editing? (editing-block? block)))
      (when-not config/publishing?
        (when-let [block-id (:block/uuid block)]
          (let [block (or (db/pull [:block/uuid block-id]) block)
