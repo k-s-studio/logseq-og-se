@@ -24,6 +24,7 @@ Logseq OG 的個人客製化版本，沿用以 Markdown／Org 檔案儲存筆記
 - 不再自動 `git init` 或搬移 `.git` 並新增指標檔。在「設定 > 版本控制」指定 git 目錄並綁定至既有的 git 儲藏庫。圖表不能是儲藏庫根目錄。
 - 如果圖表位於儲藏庫內，會在該在儲藏庫的 `info/exclude` 加入圖表目錄。但圖表若已被分支追蹤，須由使用者從原本所在的分支執行 `git rm -r --cached "<圖表資料夾>"`。
 - 圖表的提交寫入已綁定儲藏庫的 `refs/logseq-og-se/<圖表ref名稱>`，不動到分支、HEAD、索引與工作目錄。`圖表ref名稱`預設由圖表名稱(資料夾名稱)清理，也可以自行指定。
+- 外掛不能再執行 git 指令：`logseq.Git.execCommand` 固定回傳失敗結果（`exitCode` 128），`logseq.App.execGitCommand` 固定 reject。讀寫 `.gitignore` 的外掛 API 不受影響。
 - 缺少身分時，設定視窗改為寫入綁定儲藏庫的 `--local` 設定，不再寫入全域設定。
 - 工具列新增 git 圖示。
   - 在有綁定儲藏庫的狀態下，可以選擇遠端進行 push 或 pull (圖表的 ref)。

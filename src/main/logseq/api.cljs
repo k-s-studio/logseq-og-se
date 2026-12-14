@@ -2,7 +2,7 @@
   (:require [cljs-bean.core :as bean]
             [cljs.reader]
             [logseq.sdk.core]
-            [logseq.sdk.git]
+            [logseq.sdk.git :as sdk-git]
             [logseq.sdk.utils :as sdk-utils]
             [logseq.sdk.ui :as sdk-ui]
             [logseq.sdk.assets :as sdk-assets]
@@ -42,7 +42,6 @@
             [promesa.core :as p]
             [reitit.frontend.easy :as rfe]
             [frontend.version :as fv]
-            [frontend.handler.shell :as shell]
             [frontend.modules.layout.core]
             [frontend.handler.code :as code-handler]
             [frontend.handler.search :as search-handler]
@@ -912,9 +911,9 @@
     (export-handler/export-repo-as-zip! repo)))
 
 (defn ^:export exec_git_command
-  [^js args]
-  (when-let [args (and args (seq (bean/->clj args)))]
-    (shell/run-git-command! args)))
+  "Runs nothing, see `logseq.sdk.git/exec_command`."
+  [_args]
+  (p/rejected (js/Error. sdk-git/unsupported-message)))
 
 ;; ui
 (def ^:export show_msg sdk-ui/-show_msg)

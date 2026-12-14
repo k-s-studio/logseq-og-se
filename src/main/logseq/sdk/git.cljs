@@ -1,15 +1,17 @@
 (ns logseq.sdk.git
-  (:require [cljs-bean.core :as bean]
-            [promesa.core :as p]
+  (:require [promesa.core :as p]
             [frontend.state :as state]
-            [frontend.handler.shell :as shell]
             [frontend.config :as config]
             [frontend.fs :as fs]))
 
+(def unsupported-message
+  "Running git commands from plugins is not supported in Logseq-OG-SE.")
+
 (defn ^:export exec_command
-  [^js args]
-  (when-let [args (and args (seq (bean/->clj args)))]
-    (shell/run-git-command2! args)))
+  "Runs nothing. Kept so that plugins get a failed git result instead of a
+  missing method."
+  [_args]
+  (p/resolved #js {:stdout "" :stderr unsupported-message :exitCode 128}))
 
 (defn ^:export load_ignore_file
   []
