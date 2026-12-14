@@ -70,8 +70,12 @@ jobs:
           path: |
             ~/.m2/repository
             ~/.gitlibs
-          key: ${{ runner.os }}-clojure-deps-${{ hashFiles('deps.edn') }}
-          restore-keys: ${{ runner.os }}-clojure-deps-
+          # Not the key of the app's workflows, whose cache lacks the test deps of
+          # this one. It is only a starting point.
+          key: ${{ runner.os }}-common-clojure-deps-${{ hashFiles('deps/common/deps.edn') }}
+          restore-keys: |
+            ${{ runner.os }}-common-clojure-deps-
+            ${{ runner.os }}-clojure-deps-
 
       - name: Fetch Clojure deps
         if: steps.clojure-deps.outputs.cache-hit != 'true'
