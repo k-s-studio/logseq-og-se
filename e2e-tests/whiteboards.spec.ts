@@ -10,6 +10,16 @@ async function expectRenamedTo(page: Page, title: string) {
   ).toContainText(title)
 }
 
+// The context bar of the selected shapes can cover the shape to click next. The select tool only
+// handles Escape while it is idle, so repeat the key until the bar is gone.
+async function deselectShapes(page: Page) {
+  await expect(async () => {
+    await page.keyboard.press('Escape')
+    await page.waitForTimeout(300)
+    await expect(page.locator('.tl-context-bar')).toBeHidden({ timeout: 100 })
+  }).toPass({ timeout: 10000 })
+}
+
 test('enable whiteboards', async ({ page }) => {
   if (await page.$('.nav-header .whiteboard') === null) {
     await page.click('#head .toolbar-dots-btn')
@@ -175,8 +185,7 @@ test('connect rectangles with an arrow', async ({ page }) => {
 })
 
 test('delete the first rectangle', async ({ page }) => {
-  await page.keyboard.press('Escape')
-  await page.waitForTimeout(1000)
+  await deselectShapes(page)
   await page.click('.logseq-tldraw .tl-box-container:first-of-type')
   await page.keyboard.press('Delete')
 
@@ -246,8 +255,7 @@ test('locked elements should not be removed', async ({ page }) => {
 })
 
 test('move arrow to back', async ({ page }) => {
-  await page.keyboard.press('Escape')
-  await page.waitForTimeout(1000)
+  await deselectShapes(page)
   await page.click('.logseq-tldraw .tl-line-container')
   await page.keyboard.press('Shift+[')
 
@@ -255,8 +263,7 @@ test('move arrow to back', async ({ page }) => {
 })
 
 test('move arrow to front', async ({ page }) => {
-  await page.keyboard.press('Escape')
-  await page.waitForTimeout(1000)
+  await deselectShapes(page)
   await page.click('.logseq-tldraw .tl-line-container')
   await page.keyboard.press('Shift+]')
 
