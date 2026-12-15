@@ -17,6 +17,13 @@
     (or (re-matches #"^https://twitter\.com/.*?/status/.*?$" url)
         (re-matches #"^https://x\.com/.*?/status/.*?$" url))))
 
+(defn- page-open?
+  [page]
+  (let [page-name (util/page-name-sanity-lc page)]
+    (if (contains? #{:home :all-journals} (state/get-current-route))
+      (= page-name (util/page-name-sanity-lc (date/today)))
+      (= page-name (some-> (state/get-current-page) util/page-name-sanity-lc)))))
+
 (defn quick-capture [args]
   (let [{:keys [url title content page append]} (bean/->clj args)
         title (or title "")
@@ -92,6 +99,6 @@
           (page-handler/create! page {:redirect? redirect-page?}))
                              ;; Or else this will clear the newly inserted content
         (js/setTimeout #(editor-handler/api-insert-new-block! content {:page page
-                                                                       :edit-block? true
+                                                                       :edit-block? (page-open? page)
                                                                        :replace-empty-target? true})
                        100)))))

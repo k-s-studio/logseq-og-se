@@ -73,6 +73,19 @@ test('text typed as soon as a new page opens is kept', async ({ page }) => {
   expect(await page.inputValue('textarea >> nth=0')).toBe('typed at once')
 })
 
+test('quick capture into an empty page opens the new block for editing', async ({ page, app }) => {
+  const pageTitle = await createRandomPage(page)
+
+  await app.evaluate(({ BrowserWindow }, pageTitle) => {
+    BrowserWindow.getAllWindows()[0].webContents.send('quickCapture',
+      { content: 'captured text', page: pageTitle, append: true })
+  }, pageTitle)
+
+  // it replaces the empty block, which is another block for the app
+  await expect(page.locator('.page-blocks-inner textarea')).toHaveValue(/captured text/)
+  await expect(page.locator('.page-blocks-inner .ls-block')).toHaveCount(1)
+})
+
 test('delete and backspace', async ({ page, block }) => {
   await createRandomPage(page)
 

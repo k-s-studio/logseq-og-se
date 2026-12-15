@@ -36,51 +36,66 @@
         (or "")
         (subs 0 pos))))
 
-(defn- editing-block?
+(defn editing-block?
   [block]
   (and (state/get-edit-input-id)
        (= (:block/uuid block) (:block/uuid (state/get-edit-block)))))
 
+(def ^:private pending-edit-lifetime-ms
+  "A block may never be rendered, or only much later, e.g. under a collapsed
+  parent. Its editor must not pop up then."
+  2000)
+
+(defonce ^:private *pending-edit (atom nil))
+
 (defn edit-block!
-  "Opens the editor of `block` with its saved content. With :unless-editing?, an
-  editor that is open already is left alone, along with what was typed in it."
+  "Opens the editor of `block` with its saved content. If the block isn't on the
+  screen yet, this is done once it has been rendered, see `open-pending-edit!`."
   ([block pos id]
    (edit-block! block pos id nil))
-  ([block pos id {:keys [custom-content tail-len retry-times unless-editing?]
-                  :or {tail-len 0
-                       retry-times 0}
+  ([block pos id {:keys [custom-content tail-len]
+                  :or {tail-len 0}
                   :as opts}]
-   (when-not (or (> retry-times 2)
-                 (and unless-editing? (editing-block? block)))
-     (when-not config/publishing?
-       (when-let [block-id (:block/uuid block)]
-         (let [block (or (db/pull [:block/uuid block-id]) block)
-               edit-input-id (if (uuid? id)
-                               (get-edit-input-id-with-block-id id)
-                               (-> (str (subs id 0 (- (count id) 36)) block-id)
-                                   (string/replace "ls-block" "edit-block")))
-               content (or custom-content (:block/content block) "")
-               content-length (count content)
-               text-range (cond
-                            (vector? pos)
-                            (text-range-by-lst-fst-line content pos)
+   (reset! *pending-edit nil)
+   (when-not config/publishing?
+     (when-let [block-id (:block/uuid block)]
+       (let [block (or (db/pull [:block/uuid block-id]) block)
+             edit-input-id (if (uuid? id)
+                             (get-edit-input-id-with-block-id id)
+                             (-> (str (subs id 0 (- (count id) 36)) block-id)
+                                 (string/replace "ls-block" "edit-block")))
+             content (or custom-content (:block/content block) "")
+             content-length (count content)
+             text-range (cond
+                          (vector? pos)
+                          (text-range-by-lst-fst-line content pos)
 
-                            (and (> tail-len 0) (>= (count content) tail-len))
-                            (subs content 0 (- (count content) tail-len))
+                          (and (> tail-len 0) (>= (count content) tail-len))
+                          (subs content 0 (- (count content) tail-len))
 
-                            (or (= :max pos) (<= content-length pos))
-                            content
+                          (or (= :max pos) (<= content-length pos))
+                          content
 
-                            :else
-                            (subs content 0 pos))
-               content (-> (property/remove-built-in-properties (:block/format block)
-                                                                content)
-                           (drawer/remove-logbook))]
-           (clear-selection!)
-           (if edit-input-id
-             (state/set-editing! edit-input-id content block text-range)
-             ;; Block may not be rendered yet
-             (js/setTimeout (fn [] (edit-block! block pos id (update opts :retry-times inc))) 10))))))))
+                          :else
+                          (subs content 0 pos))
+             content (-> (property/remove-built-in-properties (:block/format block)
+                                                              content)
+                         (drawer/remove-logbook))]
+         (clear-selection!)
+         (if edit-input-id
+           (state/set-editing! edit-input-id content block text-range)
+           (reset! *pending-edit {:args [block pos id opts]
+                                  :expires-at (+ (util/time-ms) pending-edit-lifetime-ms)})))))))
+
+(defn open-pending-edit!
+  "To be called when a block has been rendered. Opens its editor if `edit-block!`
+  was called before the block was on the screen."
+  [block-id]
+  (let [{:keys [args expires-at]} @*pending-edit]
+    (when (and args (= block-id (:block/uuid (first args))))
+      (if (< (util/time-ms) expires-at)
+        (apply edit-block! args)
+        (reset! *pending-edit nil)))))
 
 (defn batch-set-block-property!
   "col: a collection of [block-id property-key property-value]."

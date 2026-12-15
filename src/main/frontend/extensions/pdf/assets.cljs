@@ -195,6 +195,7 @@
              (editor-handler/api-insert-new-block!
               text (merge {:page        (:block/name ref-page)
                            :custom-uuid id
+                           :edit-block? false
                            :properties  (wrap-props
                                          {:ls-type  "annotation"
                                           :hl-page  page

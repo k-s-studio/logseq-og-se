@@ -128,12 +128,15 @@
    :redirect?           - when true, redirect to the created page, otherwise return sanitized page name.
    :split-namespace?    - when true, split hierarchical namespace into levels.
    :create-first-block? - when true, create an empty block if the page is empty.
+   :edit-block?         - when true, edit that block. Only for a page that is on the screen already:
+                          a page that gets opened does this by itself.
    :uuid                - when set, use this uuid instead of generating a new one."
   ([title]
    (create! title {}))
-  ([title {:keys [redirect? create-first-block? format properties split-namespace? journal? uuid whiteboard?]
+  ([title {:keys [redirect? create-first-block? edit-block? format properties split-namespace? journal? uuid whiteboard?]
            :or   {redirect?           true
                   create-first-block? true
+                  edit-block?         false
                   format              nil
                   properties          nil
                   split-namespace?    true
@@ -172,7 +175,13 @@
          (when (or
                 (db/page-empty? repo (:db/id (db/entity [:block/name page-name])))
                 (create-title-property? journal? page-name))
-           (editor-handler/api-insert-new-block! "" {:page page-name}))))
+           (editor-handler/api-insert-new-block!
+            ""
+            {:page page-name
+             ;; An opened page edits its first block only if there is no other,
+             ;; here the title comes before it
+             :edit-block? (or edit-block?
+                              (and redirect? (create-title-property? journal? page-name)))}))))
 
      (when redirect?
        (route-handler/redirect-to-page! page-name))
@@ -865,6 +874,7 @@
                 (create! title {:redirect? false
                                 :split-namespace? false
                                 :create-first-block? (not template)
+                                :edit-block? (contains? #{:home :all-journals} (state/get-current-route))
                                 :journal? true})
                 (state/pub-event! [:journal/insert-template today-page])
                 (ui-handler/re-render-root!)
