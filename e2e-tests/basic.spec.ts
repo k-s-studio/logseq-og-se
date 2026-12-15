@@ -58,6 +58,21 @@ test('create page and blocks, save to disk', async ({ page, block, graphDir }) =
 })
 
 
+test('text typed as soon as a new page opens is kept', async ({ page }) => {
+  // type in the same moment the editor gets focus, faster than key events from here can be
+  await page.evaluate(() => {
+    const type = (e: FocusEvent) => {
+      if ((e.target as HTMLElement).tagName !== 'TEXTAREA') return
+      document.removeEventListener('focusin', type)
+      document.execCommand('insertText', false, 'typed at once')
+    }
+    document.addEventListener('focusin', type)
+  })
+  await createRandomPage(page)
+  await page.waitForTimeout(500)
+  expect(await page.inputValue('textarea >> nth=0')).toBe('typed at once')
+})
+
 test('delete and backspace', async ({ page, block }) => {
   await createRandomPage(page)
 
