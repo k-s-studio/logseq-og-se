@@ -1,6 +1,14 @@
-import { expect } from '@playwright/test'
+import { expect, Page } from '@playwright/test'
 import { test } from './fixtures'
 import { modKey, renamePage } from './utils'
+
+// The title shows the new name before the page is switched, and the switch replaces the canvas.
+// `data-ref` only changes with the page, so wait for that and not just for the text.
+async function expectRenamedTo(page: Page, title: string) {
+  await expect(
+    page.locator(`.whiteboard-page-title .title[data-ref="${title}"]`)
+  ).toContainText(title)
+}
 
 test('enable whiteboards', async ({ page }) => {
   if (await page.$('.nav-header .whiteboard') === null) {
@@ -56,9 +64,7 @@ test('set whiteboard title', async ({ page }) => {
   await page.click('.whiteboard-page-title')
   await page.fill('.whiteboard-page-title input', title)
   await page.keyboard.press('Enter')
-  await expect(page.locator('.whiteboard-page-title .title')).toContainText(
-    title
-  )
+  await expectRenamedTo(page, title)
 })
 
 test('update whiteboard title', async ({ page }) => {
@@ -69,9 +75,7 @@ test('update whiteboard title', async ({ page }) => {
   await page.keyboard.press('Enter')
 
   await page.click('.ui__modal-enter')
-  await expect(page.locator('.whiteboard-page-title .title')).toContainText(
-    title + '-2'
-  )
+  await expectRenamedTo(page, title + '-2')
 })
 
 test('draw a rectangle', async ({ page }) => {

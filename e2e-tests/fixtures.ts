@@ -37,6 +37,14 @@ const consoleLogWatcher = (msg: ConsoleMessage) => {
     return;
   }
 
+  // Embedded websites (e.g. in the onboarding whiteboard) are out of our control.
+  // Resources of the app itself are served from lsp:// and still fail the test.
+  const { url } = msg.location()
+  if (/^Failed to load resource:/.test(text) && /^https?:/.test(url)) {
+    console.log(`WARN:: ${text} ${url}\n`)
+    return;
+  }
+
   logs += text + '\n';
   expect(text, logs).not.toMatch(/^(Failed to|Uncaught|Assert failed)/);
   expect(text, logs).not.toMatch(/^Error/);
