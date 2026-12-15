@@ -17,9 +17,6 @@
 - 4. Podporujete úlohy ako todo/do/done a priority?
     - Áno, stlačte `/` a vyberte svoje obľúbené todo kľúčové slovo alebo prioritu úlohy zo zoznamu (A/B/C).
     - NOW [#A] Ukážkový návod "Ako vytvoriť poznámky?"
-    - LATER [#A] Pozrite si toto úžasné video od [:a {:href "https://twitter.com/shuomi3" :target "_blank"} "@shuomi3"] o tom, ako používať Logseq na robenie poznámok a organizovanie svojho života!
-      {{youtube https://www.youtube.com/watch?v=BhHfF0P9A80&ab_channel=ShuOmi}}
-
     - DONE Vytvoriť stránku
     - CANCELED [#C] Napísať stránku s viac ako tisíc blokmi
 - A to je všetko! Teraz môžete vytvoriť viac odrážok alebo otvoriť lokálny adresár a importovať nejaké poznámky!

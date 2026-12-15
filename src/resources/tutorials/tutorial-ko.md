@@ -17,9 +17,6 @@
 - 4. todo/doing/done와 우선순위 같은 태스크 기능을 지원하나요?
     - 네, `/`를 입력하고 가장 좋아하는 todo 키워드 또는 우선순위(A/B/C)를 선택하십시오.
     - NOW [#A] "예시 노트 작성하는 방법"에 대한 예시 튜토리얼 작성하기
-    - LATER [#A] [:a {:href "https://twitter.com/shuomi3" :target "_blank"} "@shuomi3"]의 Logseq을 활용하여 노트를 정리하고 삶을 계획하는 방법에 대한 멋진 유튜브 동영상 확인하기
-    {{youtube https://www.youtube.com/watch?v=BhHfF0P9A80&ab_channel=ShuOmi}}
-
     - DONE 페이지 만들기
     - CANCELED [#C] 1000 블록 이상의 페이지 만들기
 - 끝입니다! 더 많은 글머리를 만들거나 로컬 디렉토리를 열어서 새 노트를 불러오세요!

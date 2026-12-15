@@ -22,8 +22,6 @@ Das hier ist ein 3-Minuten-Tutorial über die Verwendung von Logseq. Los geht's!
 - Was ist mit Aufgaben? Gibt es TODO/DOING/DONE? Und ein System für Prioritäten?
 	- Ja, geben Sie `/` ein und wählen Sie ihr bevorzugtes TODO-Schlagwort. Setzen Sie mit `/A`, `/B`, `/C` Prioritäten.
 	- NOW [#A] Ein Crashkurs über "Wie macht man Notizen?"
-	- LATER [#A] Ein Video von [:a {:href "https://twitter.com/shuomi3" :target "_blank"} "@shuomi3"] schauen, wie man mit Logseq Notizen macht und sich organisiert:
-	  {{youtube https://www.youtube.com/watch?v=BhHfF0P9A80&ab_channel=ShuOmi}}
 	- DONE Eine Seite erstellen
 	- CANCELED [#C] Eine Seite mit über 1000 Blöcken schreiben
 - ---

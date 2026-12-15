@@ -18,9 +18,6 @@ alcune modifiche sulla barra laterale destra, verranno modificati anche quei blo
 - 4. Supportate le azioni come todo/doing/done e le priorità?
     - Si, digita `/` e scegli la tua parola chiave todo o la tua priorità preferita (A/B/C).
     - NOW [#A] Un tutorial fittizio su "Come prendere appunti fittizi?"
-    - LATER [#A] Guarda questo fantastico video di [:a {:href "https://twitter.com/shuomi3" :target "_blank"} "@shuomi3"] su come usare Logseq per prendere appunti e organizzare la tua vita!
-    {{youtube <https://www.youtube.com/watch?v=BhHfF0P9A80&ab_channel=ShuOmi>}}
-
     - DONE Crea una pagina
     - CANCELED [#C] Scrivi una pagina con più di 1000 blocchi
 - Questo è tutto! Puoi creare più blocchi o aprire una directory locale per importare alcune note adesso!

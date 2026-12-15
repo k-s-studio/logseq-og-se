@@ -17,9 +17,6 @@ Escriure `/` per mostrar totes les ordres.
 - 4. Logseq suporta tasques com pendents/en execució/finalitzada i prioritats?
     - Si, escrigui `/` i seleccioni la seva paraula clau preferida (TODO, DOING, DONE, WAITING, CANCELED, NOW, LATER) o prioritat (A/B/C).
     - NOW [#A] Un tutorial fictici sobre "Com prendre notes fictícies?"
-    - LATER [#A] Revisar aquest sorprenent vídeo de [:a {:href "https://twitter.com/shuomi3" :target "_blank"} "@shuomi3"] sobre com utilitzar Logseq per prendre notes i organitzar la seva vida!
-    {{youtube https://www.youtube.com/watch?v=BhHfF0P9A80&ab_channel=ShuOmi}}
-
     - DONE Crear una pàgina
     - CANCELED [#C] Escriure una pàgina amb mes de 1000 blocs
 - ¡Això es tot! ¡Ara ja pot crear mes punts o obrir un directori local per importar algunes notes!

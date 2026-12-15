@@ -17,9 +17,6 @@ Tüm komutları göstermek için `/` tuşuna basın.
 - 4. Yapılacak işler ve öncelikler (todo/doing/done) gibi görevleri destekliyor musunuz?
     - Evet, `/` tuşuna basın ve favori yapılacaklar anahtar kelimenizi veya önceliğinizi (A/B/C) seçin.
     - NOW [#A] "Nasıl not alınır?" adlı bir sayfa yarat.
-    - LATER [#A] Not almak ve hayatınızı düzenlemek için Logseq'i nasıl kullanacağınıza dair [:a {:href "https://twitter.com/shuomi3" :target "_blank"} "@shuomi3"] kullanıcısının bu harika videosunu izleyin!
-    {{youtube https://www.youtube.com/watch?v=BhHfF0P9A80&ab_channel=ShuOmi}}
-
     - DONE Bir sayfa yarat
     - CANCELED [#C] 1000'den fazla blok içeren bir sayfa yazın
 - Bu kadar! Şimdi bazı notları içe aktarmak için daha fazla madde işareti oluşturabilir veya yerel bir dizin açabilirsiniz!
