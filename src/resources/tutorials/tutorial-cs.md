@@ -18,9 +18,6 @@ nějaké změny na pravém postranním panelu, změní se i tyto odkazované blo
 - 4. Podporujete úkoly jako todo/doing/done a priority?
     - Ano, napište `/` a vyberte své oblíbené klíčové slovo todo nebo prioritu (A/B/C).
     - NOW [#A] Cvičný návod na téma „Jak si dělat cvičné poznámky?“.
-    - LATER [#A] Podívejte se na toto úžasné video od [:a {:href "https://twitter.com/shuomi3" :target "_blank"} "@shuomi3"] o tom, jak používat Logseq k psaní poznámek a organizaci života!
-    {{youtube https://www.youtube.com/watch?v=BhHfF0P9A80&ab_channel=ShuOmi}}
-
     - DONE Vytvořit stránku
     - CANCELED [#C] Vytvořit stránku s více než 1000 bloky
 - To je vše! Nyní můžete vytvořit další odrážky nebo otevřít místní adresář a importovat nějaké poznámky!

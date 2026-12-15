@@ -17,9 +17,6 @@ Tapez `/` pour afficher toutes les commandes.
 - 4. Est-ce que vous gérez les tâches du style todo/doing/done et les priorités ?
     - Oui, tapez `/` et choisissez votre terme préféré pour les "todo" ou une priorité (A/B/C).
     - NOW [#A] Un tutoriel sur "Comment prendre des notes factices ?"
-    - LATER [#A] Regarder cette formidable vidéo par [:a {:href "https://twitter.com/shuomi3" :target "_blank"} "@shuomi3"] sur l'utilisation de Logseq pour la prise de notes et l'organisation de sa vie !
-    {{youtube https://www.youtube.com/watch?v=BhHfF0P9A80&ab_channel=ShuOmi}}
-
     - DONE Créer une page
     - CANCELED [#C] Écrire une page de plus 100 blocs
 - C'est tout ! Vous pouvez créer plus de puces, ou ouvrir un dossier local pour importer vos premières notes !

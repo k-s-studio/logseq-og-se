@@ -17,9 +17,6 @@ Escriba `/` para mostrar todos los comandos.
 - 4. Logseq soporta tareas como porhacer/haciendo/terminado y prioridades?
     - Sí, escriba `/` y seleccione su palabra clave favorita (TODO, DOING, DONE, WAITING, CANCELED, NOW, LATER) o prioridad (A/B/C).
     - NOW [#A] Un tutorial ficticio acerca de "¿Cómo tomar notas ficticias?"
-    - LATER [#A] Revisar este asombroso video de [:a {:href "https://twitter.com/shuomi3" :target "_blank"} "@shuomi3"] acerca de cómo usar Logseq para tomar notas y organizar su vida!
-    {{youtube https://www.youtube.com/watch?v=BhHfF0P9A80&ab_channel=ShuOmi}}
-
     - DONE Crear una página
     - CANCELED [#C] Escribir una página con más de 1000 bloques
 - ¡Eso es todo! ¡Ahora puede crear más viñetas o abrir un directorio locar para importar algunas notas!

@@ -17,9 +17,6 @@ Digite `/` para mostrar todos os comandos.
 - 4. Você suporta tarefas como pendente/em andamento/concluído e prioridades?
     - Sim, digite `/` e escolha sua palavra-chave de tarefa ou prioridade favorita (A/B/C).
     - AGORA [#A] Um tutorial fictício sobre "Como fazer anotações fictícias?"
-    - MAIS TARDE [#A] Confira este vídeo incrível de [:a {:href "https://twitter.com/shuomi3" :target "_blank"} "@shuomi3"] sobre como usar o Logseq para fazer anotações e organizar sua vida!
-    {{youtube https://www.youtube.com/watch?v=BhHfF0P9A80&ab_channel=ShuOmi}}
-
     - CONCLUÍDO Criar uma página
     - CANCELADO [#C] Escrever uma página com mais de 1000 blocos
 - É isso! Você pode criar mais marcadores ou abrir um diretório local para importar algumas anotações agora!

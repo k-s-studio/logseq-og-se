@@ -18,9 +18,6 @@ noen endringer i høyre sidestolpe, og de refererte blokken vil også endre seg!
 - 4. Støtter dere oppgaver som todo/doing/done og priorieter?
     - Ja, skriv `/` og velg ditt favoritt todo-nøkkelord eller prioritet (A/B/C).
     - NOW [#A] En dummy veiledning om "Hvordan ta dummy notater?"
-    - LATER [#A] Sjekk ut denne fantastiske videoen av [:a {:href "https://twitter.com/shuomi3" :target "_blank"} "@shuomi3"] om hvordan bruke Logseq til å ta notater og organisere livet ditt!
-    {{youtube https://www.youtube.com/watch?v=BhHfF0P9A80&ab_channel=ShuOmi}}
-
     - DONE Lag en side
     - CANCELED [#C] Skriv en side med mer enn 1000 blokker
 - Det var det hele! Du kan lage flere kulepunkter eller åpne en lokal mappe for å importere noen notater nå!

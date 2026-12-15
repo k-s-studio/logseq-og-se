@@ -18,9 +18,6 @@ w prawym panelu. Zmiany powinny być widoczne w wybranych blokach w centralnej c
 - 4. Czy Logseq wspiera todosy np. todo/doing/done oraz priorytety?
     - Tak jest! Wciśnij `/` i wybierz ulubione słowo todo lub priorytet z listy (A/B/C).
     - NOW [#A] Zwykły samouczek nt. "Jak pisać zwykłe notatki?"
-    - LATER [#A] Sprawdzić to wideo [:a {:href "https://twitter.com/shuomi3" :target "_blank"} "@shuomi3"] na temat jak używać Logseq do robienia notatek i organizacji swojego życia!
-    {{youtube https://www.youtube.com/watch?v=BhHfF0P9A80&ab_channel=ShuOmi}}
-
     - DONE Stworzyć nową stronę
     - CANCELED [#C] Stworzyć stronę z przynajmniej tysiącem innych bloków
 - To by było na tyle! Możesz dodać więcej treści do tego grafu lub otworzyć lokalny katalog, aby zaimportować swoje notatki!

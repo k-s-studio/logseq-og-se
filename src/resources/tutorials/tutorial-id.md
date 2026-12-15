@@ -17,8 +17,6 @@ Ketik `/` untuk menampilkan semua perintah.
 - 4. Apakah Anda mendukung tugas seperti todo/doing/done dan prioritas?
     - Ya, ketik `/` dan pilih kata kunci todo atau prioritas (A/B/C) favorit Anda.
     - SEKARANG [#A] Tutorial dummy tentang "Cara mengambil catatan dummy?"
-    - KEMUDIAN [#A] Cek video keren ini oleh [@shuomi3](https://twitter.com/shuomi3) tentang cara menggunakan Logseq untuk membuat catatan dan mengatur hidup Anda!
-    - ![Video YouTube](https://www.youtube.com/watch?v=BhHfF0P9A80&ab_channel=ShuOmi)
     - SELESAI Membuat halaman
     - DIBATALKAN [#C] Menulis halaman dengan lebih dari 1000 blok
 - Itu dia! Anda dapat membuat lebih banyak poin atau membuka direktori lokal untuk mengimpor beberapa catatan sekarang!
