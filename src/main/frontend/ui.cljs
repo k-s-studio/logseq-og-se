@@ -1030,7 +1030,9 @@
    was scrolled away stays open. Here `hide!` is called as `follow-hover!` decides."
   [delay-ms hide! child]
   (let [*el (rum/use-ref nil)]
-    (rum/use-effect!
+    ;; Not `use-effect!`, which runs after the paint: a link that appears under a
+    ;; resting pointer gets its `mouseenter` before that, and react-tippy would see it
+    (rum/use-layout-effect!
      (fn []
        (let [^js el (rum/deref *el)
              *show-timer (atom nil)
