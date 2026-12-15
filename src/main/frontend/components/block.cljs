@@ -2817,6 +2817,10 @@
     (merge block' (block/parse-title-and-body uuid format pre-block? content))))
 
 (rum/defc ^:large-vars/cleanup-todo block-container-inner < rum/reactive db-mixins/query
+  {:did-mount (fn [state]
+                (let [[_ _ _ block] (:rum/args state)]
+                  (editor-handler/open-pending-edit! (:block/uuid block)))
+                state)}
   [state repo config* block*]
   (let [ref? (:ref? config*)
         custom-query? (boolean (:custom-query? config*))

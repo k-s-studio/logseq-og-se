@@ -32,13 +32,14 @@
           (when (not-empty md-items)
             (when-let [id (:block/uuid
                            (editor-handler/api-insert-new-block!
-                            first-block {:page page-name}))]
+                            first-block {:page page-name :edit-block? false}))]
               (doseq [md-item md-items]
                 (editor-handler/api-insert-new-block!
                  md-item
-                 {:block-uuid id
-                  :sibling?   false
-                  :before?    false})))))))))
+                 {:block-uuid  id
+                  :edit-block? false
+                  :sibling?    false
+                  :before?     false})))))))))
 
 (defn handle-command-zotero
   [id page-name]
@@ -49,9 +50,10 @@
   [page-name abstract-note]
   (when-not (str/blank? abstract-note)
     (let [block (editor-handler/api-insert-new-block!
-                 "[[Abstract]]" {:page page-name})]
+                 "[[Abstract]]" {:page page-name :edit-block? false})]
       (editor-handler/api-insert-new-block!
        abstract-note {:block-uuid (:block/uuid block)
+                      :edit-block? false
                       :sibling? false}))))
 
 (defn- create-page [page-name properties]
@@ -77,8 +79,9 @@
               (fn [] (create-page page-name properties)))
              (editor-handler/api-insert-new-block!
               ""
-              {:page       page-name
-               :properties properties}))
+              {:page        page-name
+               :edit-block? false
+               :properties  properties}))
            (create-page page-name properties))
 
          (create-abstract-note! page-name abstract-note)

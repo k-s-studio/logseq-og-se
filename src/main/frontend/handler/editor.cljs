@@ -72,6 +72,8 @@
 
 (def clear-selection! editor-property/clear-selection!)
 (def edit-block! editor-property/edit-block!)
+(def editing-block? editor-property/editing-block?)
+(def open-pending-edit! editor-property/open-pending-edit!)
 
 (defn get-block-own-order-list-type
   [block]
@@ -577,13 +579,6 @@
                        (edit-block! last-block 0 id))}))))
    (state/set-editor-op! nil)))
 
-(defn edit-new-block!
-  "Opens the editor of a block that was just created. Both the page and the code
-  that inserts the block do this, so the later one must not replace what has been
-  typed since with the saved, still empty content."
-  [block]
-  (edit-block! block :max (:block/uuid block) {:unless-editing? true}))
-
 (defn api-insert-new-block!
   [content {:keys [page block-uuid sibling? before? properties
                    custom-uuid replace-empty-target? edit-block? ordered-list?]
@@ -652,15 +647,7 @@
                                      :replace-empty-target? replace-empty-target?
                                      :ordered-list? ordered-list?})
             (when edit-block?
-              (if (and replace-empty-target?
-                       (string/blank? (:block/content last-block)))
-                ;; 20ms of waiting for DOM to load the block, to avoid race condition.
-                ;; It's ensuring good response under M1 pro
-                ;; Used to be 10ms before, but is causing occasional failure on M1 pro with a full page of blocks,
-                ;; or failing E2E with a small number of blocks.
-                ;; Should be related to the # of elements in page
-                (js/setTimeout #(edit-block! last-block :max (:block/uuid last-block)) 20)
-                (js/setTimeout #(edit-new-block! new-block) 20)))
+              (edit-block! new-block :max (:block/uuid new-block)))
             new-block))))))
 
 (defn insert-first-page-block-if-not-exists!

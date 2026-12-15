@@ -88,8 +88,11 @@
       (let [block (first blocks)]
         (when (and (= (count blocks) 1)
                    (string/blank? (:block/content block))
-                   (not preview?))
-          (editor-handler/edit-new-block! block)))))
+                   (not preview?)
+                   ;; This also runs when the page updates, don't replace what has been
+                   ;; typed since with the saved, still empty content
+                   (not (editor-handler/editing-block? block)))
+          (editor-handler/edit-block! block :max (:block/uuid block))))))
   state)
 
 (rum/defc page-blocks-inner <
@@ -114,16 +117,16 @@
 (rum/defc dummy-block
   [page-name]
   (let [[hover set-hover!] (rum/use-state false)
-        click-handler-fn (fn []
-                           (let [block (editor-handler/insert-first-page-block-if-not-exists! page-name {:redirect? false})]
-                             (js/setTimeout #(editor-handler/edit-block! block :max (:block/uuid block)) 0)))
+        click-handler-fn #(editor-handler/insert-first-page-block-if-not-exists! page-name {:redirect? false
+                                                                                            :edit-block? true})
         drop-handler-fn (fn [^js event]
                           (util/stop event)
                           (p/let [block-uuids (state/get-selection-block-ids)
                                   lookup-refs (map (fn [id] [:block/uuid id]) block-uuids)
                                   selected (db/pull-many (state/get-current-repo) '[*] lookup-refs)
                                   blocks (if (seq selected) selected [@component-block/*dragging-block])
-                                  _ (editor-handler/insert-first-page-block-if-not-exists! page-name {:redirect? false})]
+                                  _ (editor-handler/insert-first-page-block-if-not-exists! page-name {:redirect? false
+                                                                                                      :edit-block? true})]
                             (js/setTimeout #(let [target-block (db/pull (:db/id (db/get-page page-name)))]
                                               (dnd/move-blocks event blocks target-block :sibling))
                                            0)))]
