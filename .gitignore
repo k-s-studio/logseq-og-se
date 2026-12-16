@@ -64,5 +64,6 @@ deps/shui/.lsp-cache
 deps/shui/.clj-kondo
 deps/shui/shui-graph/logseq/bak
 
-# Personal workspace instructions, kept out of version control
+# Personal workspace instructions and Claude Code settings, kept out of version control
 /CLAUDE.md
+/.claude/
