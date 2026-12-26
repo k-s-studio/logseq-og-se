@@ -650,13 +650,25 @@
               (edit-block! new-block :max (:block/uuid new-block)))
             new-block))))))
 
+(defn- only-page-properties?
+  "Whether the page has no other block than its frontmatter"
+  [page-name]
+  (let [repo (state/get-current-repo)
+        page-id (:db/id (db/entity [:block/name (util/page-name-sanity-lc page-name)]))]
+    (and page-id
+         (= 1 (db/get-page-blocks-count repo page-id))
+         (db-model/page-properties-only? (db/get-pre-block repo page-id)))))
+
 (defn insert-first-page-block-if-not-exists!
   ([page-title]
    (insert-first-page-block-if-not-exists! page-title {}))
   ([page-title opts]
    (when (and (string? page-title)
               (not (string/blank? page-title)))
-     (state/pub-event! [:page/create page-title opts]))))
+     (if (and (:edit-block? opts) (only-page-properties? page-title))
+       ;; not an empty page for :page/create, but there is nothing to edit yet
+       (api-insert-new-block! "" {:page page-title})
+       (state/pub-event! [:page/create page-title opts])))))
 
 (defn properties-block
   [properties format page]
@@ -821,6 +833,11 @@
 
 (declare save-block!)
 
+(defn- after-page-properties?
+  "Whether `block` is the first one on the screen, right after the hidden frontmatter"
+  [block]
+  (some-> (:db/id (:block/left block)) db/entity db-model/page-properties-only?))
+
 (defn- block-has-no-ref?
   [eid]
   (empty? (:block/_refs (db/entity eid))))
@@ -834,7 +851,8 @@
      (when block-id
        (let [page-id (:db/id (:block/page (db/entity [:block/uuid block-id])))
              page-blocks-count (and page-id (db/get-page-blocks-count repo page-id))]
-         (when (> page-blocks-count 1)
+         (when (> page-blocks-count
+                  (if (after-page-properties? (db/entity [:block/uuid block-id])) 2 1))
            (let [block-e (db/entity [:block/uuid block-id])
                  has-children? (seq (:block/_parent block-e))
                  block (db/pull (:db/id block-e))
@@ -843,7 +861,8 @@
                                          (when-let [block-id (:block/uuid (:data left))]
                                            (let [block (db/entity [:block/uuid block-id])]
                                              (seq (:block/_parent block)))))]
-             (when-not (and has-children? left-has-children?)
+             ;; its children would end up under the frontmatter
+             (when-not (and has-children? (or left-has-children? (after-page-properties? block)))
                (when block-parent-id
                  (let [block-parent (gdom/getElement block-parent-id)
                        sibling-block (if (:embed? config)
@@ -868,7 +887,9 @@
                                               (delete-block-aux! block delete-children?)
                                               (save-block! repo prev-block' new-content {:editor/op :delete}))
                                             (delete-block-aux! block delete-children?)))
-                   (move-fn)))))))))
+                   (if move-fn
+                     (move-fn)
+                     (state/clear-edit!))))))))))
    (state/set-editor-op! nil)))
 
 (defn delete-blocks!
@@ -2747,7 +2768,8 @@
         selected-end (util/get-selection-end input)
         block (state/get-edit-block)
         repo (state/get-current-repo)
-        top-block? (= (:block/left block) (:block/page block))
+        top-block? (or (= (:block/left block) (:block/page block))
+                       (after-page-properties? block))
         single-block? (inside-of-single-block (.-target e))
         root-block? (= (:block.temp/container block) (str (:block/uuid block)))]
     (mark-last-input-time! repo)
@@ -3699,6 +3721,7 @@
       (state/exit-editing-and-set-selected-blocks! blocks))
     (->> (all-blocks-with-level {:page page
                                  :collapse? true})
+         (remove db-model/page-properties-only?)
          (map (comp gdom/getElementByClass str :block/uuid))
          state/exit-editing-and-set-selected-blocks!))
   (state/set-state! :selection/selected-all? true))

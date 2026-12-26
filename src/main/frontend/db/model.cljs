@@ -16,6 +16,7 @@
             [logseq.db.default :as default-db]
             [logseq.db.rules :as rules]
             [logseq.graph-parser.config :as gp-config]
+            [logseq.graph-parser.frontmatter :as frontmatter]
             [logseq.graph-parser.text :as text]
             [logseq.graph-parser.util.page-ref :as page-ref]
             [logseq.graph-parser.util.db :as db-util]
@@ -1541,6 +1542,19 @@ independent of format as format specific heading characters are stripped"
            (conn/get-db repo)
            page-id)
       ffirst))
+
+(defn frontmatter-block?
+  "Whether `block` holds the frontmatter of a Markdown page, maybe with text after it"
+  [{:block/keys [pre-block? format content]}]
+  (boolean (and pre-block? (not= :org format) (frontmatter/frontmatter? content))))
+
+(defn page-properties-only?
+  "Whether `block` is nothing but the frontmatter of a Markdown page. The page
+  shows its properties under the title and leaves the block itself out."
+  [block]
+  (and (frontmatter-block? block)
+       (string/blank? (frontmatter/strip (:block/content block)))
+       (not (has-children? (:block/uuid block)))))
 
 (defn get-namespace-pages
   "Accepts both sanitized and unsanitized namespaces"

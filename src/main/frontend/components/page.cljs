@@ -89,6 +89,8 @@
         (when (and (= (count blocks) 1)
                    (string/blank? (:block/content block))
                    (not preview?)
+                   ;; the page updates while its properties are being set
+                   (not (js/document.querySelector ".ls-page-property-menu"))
                    ;; This also runs when the page updates, don't replace what has been
                    ;; typed since with the saved, still empty content
                    (not (editor-handler/editing-block? block)))
@@ -168,6 +170,12 @@
      [:a.add-button-link.block
       (ui/icon "circle-plus")]]]])
 
+(defn- editing-block-sub?
+  "Whether `block` is being edited. If so, the component renders again when that ends."
+  [block]
+  (and (editor-handler/editing-block? block)
+       (some? (state/sub :editor/block))))
+
 (rum/defc page-blocks-cp < rum/reactive db-mixins/query
   {:will-mount (fn [state]
                  (let [page-e (second (:rum/args state))
@@ -177,15 +185,34 @@
                                   (date/journal-title->int (date/today))))
                      (state/pub-event! [:journal/insert-template page-name])))
                  state)}
-  [repo page-e {:keys [sidebar? whiteboard?] :as config}]
+  [repo page-e {:keys [sidebar? whiteboard? preview?] :as config}]
   (when page-e
     (let [page-name (or (:block/name page-e)
                         (str (:block/uuid page-e)))
           block-id (parse-uuid page-name)
           block? (boolean block-id)
-          page-blocks (get-blocks repo page-name block-id)]
-      (if (empty? page-blocks)
-        (dummy-block page-name)
+          page-blocks (get-blocks repo page-name block-id)
+          ;; The frontmatter is shown as a panel. Its block is hidden, unless there is
+          ;; text in it that would not be seen otherwise.
+          properties-block (when-not block?
+                             (some #(when (model/frontmatter-block? %) %) (take 1 page-blocks)))
+          hide-properties-block? (and properties-block
+                                      (model/page-properties-only? properties-block)
+                                      (not (editing-block-sub? properties-block)))
+          visible-blocks (if hide-properties-block? (rest page-blocks) page-blocks)
+          properties-panel (when properties-block
+                             (rum/with-key
+                               (page-properties/panel {:id page-name
+                                                       :sidebar? sidebar?
+                                                       :preview? preview?}
+                                                      page-name
+                                                      properties-block
+                                                      (or preview? whiteboard?))
+                               "page-properties"))]
+      (if (empty? visible-blocks)
+        [:div
+         properties-panel
+         (dummy-block page-name)]
         (let [document-mode? (state/sub :document/mode?)
               block-entity (db/entity (if block-id
                                        [:block/uuid block-id]
@@ -195,12 +222,16 @@
                               :db/id (:db/id block-entity)
                               :block? block?
                               :editor-box editor/box
-                              :document/mode? document-mode?}
+                              :document/mode? document-mode?
+                              :page-properties-block (:block/uuid properties-block)
+                              :hidden-page-properties-block (when hide-properties-block?
+                                                              (:block/uuid properties-block))}
                              config)
               hiccup-config (common-handler/config-with-document-mode hiccup-config)
               hiccup (component-block/->hiccup page-blocks hiccup-config {})]
           [:div
-           (page-blocks-inner page-name page-blocks hiccup sidebar? whiteboard? block-id)
+           properties-panel
+           (page-blocks-inner page-name visible-blocks hiccup sidebar? whiteboard? block-id)
            (when-not config/publishing?
              (let [args (if block-id
                           {:block-uuid block-id}

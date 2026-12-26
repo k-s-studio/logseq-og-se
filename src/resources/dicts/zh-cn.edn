@@ -609,6 +609,7 @@
  :command.editor/delete-selection         "删除选中块"
  :command.editor/toggle-open-blocks       "切换折叠/展开所有块（非编辑状态）"
  :page-property/set-property "设置属性"
+ :page-property/add-property "添加属性"
  :page-property/add-or-change "添加或更改属性"
  :page-property/create "创建属性“{1}”"
  :page-property/tags "标签"

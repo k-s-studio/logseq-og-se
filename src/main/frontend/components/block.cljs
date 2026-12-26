@@ -65,6 +65,7 @@
             [lambdaisland.glogi :as log]
             [logseq.graph-parser.block :as gp-block]
             [logseq.graph-parser.config :as gp-config]
+            [logseq.graph-parser.frontmatter :as frontmatter]
             [logseq.graph-parser.mldoc :as gp-mldoc]
             [logseq.graph-parser.text :as text]
             [logseq.graph-parser.util :as gp-util]
@@ -2025,10 +2026,10 @@
   []
   [:span ", "])
 
-(rum/defc property-cp
+(defn property-value-cp
+  "What to show for the value of property `k` of `block`"
   [config block k value]
   (let [date (and (= k :date) (date/get-locale-string (str value)))
-        user-config (state/get-config)
         ;; When value is a set of refs, display full property text
         ;; because :block/properties value only contains refs but user wants to see text
         property-separated-by-commas? (text/separated-by-commas? (state/get-config) k)
@@ -2036,38 +2037,42 @@
            (when (and (coll? value) (seq value)
                       (not property-separated-by-commas?))
              (get (:block/properties-text-values block) k))
-           value)
-        property-pages-enabled? (contains? #{true nil} (:property-pages/enabled? user-config))]
+           value)]
+    (cond
+      (int? v)
+      v
+
+      (= k :file-path)
+      v
+
+      date
+      date
+
+      (and (string? v) (gp-util/wrapped-by-quotes? v))
+      (gp-util/unquote-string v)
+
+      (and property-separated-by-commas? (coll? v))
+      (let [v (->> (remove string/blank? v)
+                   (filter string?))
+            vals (for [v-item v]
+                   (page-cp config {:block/name v-item}))
+            elems (interpose (span-comma) vals)]
+        (for [elem elems]
+          (rum/with-key elem (str (random-uuid)))))
+
+      :else
+      (inline-text config (:block/format block) (str v)))))
+
+(rum/defc property-cp
+  [config block k value]
+  (let [property-pages-enabled? (contains? #{true nil} (:property-pages/enabled? (state/get-config)))]
     [:div
      (if property-pages-enabled?
        (page-cp (assoc config :property? true) {:block/name (subs (str k) 1)})
        [:span.page-property-key.font-medium (name k)])
      [:span.mr-1 ":"]
      [:div.page-property-value.inline
-      (cond
-        (int? v)
-        v
-
-        (= k :file-path)
-        v
-
-        date
-        date
-
-        (and (string? v) (gp-util/wrapped-by-quotes? v))
-        (gp-util/unquote-string v)
-
-        (and property-separated-by-commas? (coll? v))
-        (let [v (->> (remove string/blank? v)
-                     (filter string?))
-              vals (for [v-item v]
-                     (page-cp config {:block/name v-item}))
-              elems (interpose (span-comma) vals)]
-          (for [elem elems]
-            (rum/with-key elem (str (random-uuid)))))
-
-        :else
-        (inline-text config (:block/format block) (str v)))]]))
+      (property-value-cp config block k value)]]))
 
 (rum/defc properties-cp
   [config {:block/keys [pre-block?] :as block}]
@@ -2368,7 +2373,11 @@
                  (not (and block-ref? (or (seq title) (seq body))))
                  (not (:slide? config))
                  (not= block-type :whiteboard-shape))
-        (properties-cp config block))
+        (if (and (= uuid (:page-properties-block config)) (not (:custom-query? config)))
+          ;; shown under the page title
+          (when (string/blank? (frontmatter/strip content))
+            [:span.opacity-50 "Properties"])
+          (properties-cp config block)))
 
       (block-content-inner config block body plugin-slotted? collapsed? block-ref-with-title?)
 
@@ -3456,6 +3465,10 @@
                             (not query-or-ref?))
                       (tree/blocks->vec-tree flat-blocks id)
                       flat-blocks)
+            ;; Left out here and not from `blocks`, the next block is found through it
+            blocks' (if-let [hidden (and (not query-or-ref?) (:hidden-page-properties-block config))]
+                      (remove #(= hidden (:block/uuid %)) blocks')
+                      blocks')
             config (assoc config :start-time (util/time-ms))]
         [:div.blocks-container.flex-1
          {:class (when doc-mode? "document-mode")}

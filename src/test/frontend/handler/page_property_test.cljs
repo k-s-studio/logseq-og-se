@@ -7,6 +7,8 @@
             [frontend.handler.editor :as editor]
             [frontend.handler.editor.property :as editor-property]
             [frontend.modules.file.core :as file]
+            [frontend.modules.outliner.core :as outliner-core]
+            [frontend.modules.outliner.transaction :as outliner-tx]
             [frontend.modules.outliner.tree :as tree]
             [frontend.test.fixtures :as fixtures]
             [frontend.test.helper :as test-helper :refer [load-test-files]]
@@ -108,3 +110,52 @@
     (is (= "- foo:: bar\n- b" (file-content)))
     (is (empty? (tags)))
     (is (empty? (:block/properties (page))))))
+
+(defn- find-block
+  [content]
+  (some #(when (= content (:block/content %)) (db/pull (:db/id %)))
+        (db-model/get-page-blocks-no-cache test-helper/test-db "p")))
+
+(defn- transact!
+  [f & args]
+  (outliner-tx/transact! {:outliner-op :test} (apply f args)))
+
+(deftest page-properties-only
+  (testing "nothing but frontmatter"
+    (load-page! "---" "tags: a" "---" "" "- b")
+    (is (db-model/page-properties-only? (first-block))))
+  (testing "text shares the block"
+    (load-page! "---" "tags: a" "---" "" "text" "" "- b")
+    (is (db-model/frontmatter-block? (first-block)))
+    (is (not (db-model/page-properties-only? (first-block)))))
+  (testing "it has children"
+    (load-page! "---" "tags: a" "---" "" "- b")
+    (db/transact! [{:db/id (:db/id (find-block "b")) :block/parent (:db/id (first-block))}])
+    (is (not (db-model/page-properties-only? (first-block)))))
+  (testing "ordinary block"
+    (load-page! "- tags:: a")
+    (is (not (db-model/frontmatter-block? (first-block))))))
+
+(deftest blocks-stay-below-the-frontmatter
+  (load-page! "---" "tags: a" "---" "" "- b" "- c")
+  (let [frontmatter (fn [] (db/pull (:db/id (first-block))))
+        unchanged "---\ntags: a\n---\n\n- b\n- c"]
+    (testing "the first block goes neither up nor under it"
+      (transact! outliner-core/move-blocks-up-down! [(find-block "b")] true)
+      (is (= unchanged (file-content)))
+      (transact! outliner-core/indent-outdent-blocks! [(find-block "b")] true)
+      (is (= unchanged (file-content)))
+      (transact! outliner-core/indent-outdent-blocks! [(find-block "b") (find-block "c")] true)
+      (is (= unchanged (file-content))))
+    (testing "it does not move itself"
+      (transact! outliner-core/move-blocks-up-down! [(frontmatter)] false)
+      (is (= unchanged (file-content))))
+    (testing "blocks moved to the start of the page or into it end up after it"
+      (transact! outliner-core/move-blocks! [(find-block "c")] (db/pull [:block/name "p"]) false)
+      (is (= "---\ntags: a\n---\n\n- c\n- b" (file-content)))
+      (transact! outliner-core/move-blocks! [(find-block "b")] (frontmatter) false)
+      (is (= "---\ntags: a\n---\n\n- b\n- c" (file-content))))
+    (testing "so do new ones"
+      (editor/api-insert-new-block! "d" {:block-uuid (:block/uuid (frontmatter)) :edit-block? false})
+      (editor/api-insert-new-block! "e" {:block-uuid (:block/uuid (frontmatter)) :before? true :edit-block? false})
+      (is (= "---\ntags: a\n---\n\n- e\n- d\n- b\n- c" (file-content))))))

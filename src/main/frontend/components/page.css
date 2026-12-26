@@ -266,6 +266,76 @@
   }
 }
 
+/* Under the title, the left edge is that of the title */
+.ls-page-properties {
+  @apply mb-4 text-sm;
+
+  margin-left: 2px;
+
+  .journal &,
+  .tippy-wrapper & {
+    margin-left: 0;
+  }
+
+  /* no title above it here, but the bullets of the blocks below */
+  .cp__right-sidebar & {
+    margin-left: 22px;
+  }
+
+  /* one grid for all rows, to line up the values */
+  &-rows {
+    @apply grid gap-x-3;
+
+    grid-template-columns: fit-content(min(360px, 45%)) minmax(0, 1fr);
+  }
+
+  .ls-page-property-row {
+    @apply grid items-start;
+
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+  }
+
+  .ls-page-property-name,
+  .ls-page-property-value {
+    @apply flex items-start gap-2 min-w-0 py-0.5;
+
+    line-height: 24px;
+    overflow-wrap: anywhere;
+  }
+
+  .ls-page-property-name .ui__icon {
+    @apply flex items-center opacity-50 flex-shrink-0;
+
+    height: 24px;
+  }
+
+  .ls-page-property-key {
+    @apply min-w-0;
+
+    color: var(--ls-primary-text-color);
+  }
+
+  a.ls-page-property-key:hover {
+    color: var(--ls-link-text-hover-color);
+  }
+
+  .ls-page-property-bullet {
+    @apply rounded-full flex-shrink-0 opacity-40;
+
+    width: 6px;
+    height: 6px;
+    margin-top: 9px;
+    background-color: var(--ls-primary-text-color);
+  }
+
+  .ls-add-page-property-wrap {
+    @apply mt-1;
+
+    width: fit-content;
+  }
+}
+
 .ls-page-property-menu {
   @apply rounded-md border shadow-lg p-2;
 
