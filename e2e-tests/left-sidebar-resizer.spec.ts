@@ -12,6 +12,10 @@ const RESIZER = '#left-sidebar > .left-sidebar-resizer'
 const WIDTH_KEY = 'ls-left-sidebar-width'
 const WIDTH_VAR = '--ls-left-sidebar-width'
 
+const RIGHT_SIDEBAR = '#right-sidebar'
+const RIGHT_RESIZER = '#right-sidebar > .resizer'
+const RIGHT_WIDTH_KEY = 'ls-right-sidebar-width'
+
 // The grab area extends 4px to the right of the visible line
 const GRAB_WIDTH = 4
 
@@ -34,10 +38,10 @@ async function hits(page: Page, selector: string, x: number, y: number): Promise
 }
 
 // The width is animated, wait until it's settled
-async function waitForStableWidth(page: Page): Promise<number> {
+async function waitForStableWidth(page: Page, selector = SIDEBAR): Promise<number> {
   let last = -1
   await expect.poll(async () => {
-    const { width } = await rectOf(page, SIDEBAR)
+    const { width } = await rectOf(page, selector)
     const stable = width === last
     last = width
     return stable
@@ -51,6 +55,17 @@ async function closeLeftSidebar(page: Page) {
   }
   await expect(page.locator(SIDEBAR)).not.toHaveClass(/\bis-open\b/)
   await waitForStableWidth(page)
+}
+
+// The toggle button moves while the sidebar is animated, and a click on a moving button can get
+// lost. So go by the state instead of the number of clicks, and wait for the animation.
+async function toggleRightSidebar(page: Page, open: boolean) {
+  const sidebar = page.locator(RIGHT_SIDEBAR)
+  if (/\bopen\b/.test(await sidebar.getAttribute('class') || '') !== open) {
+    await page.click('button.toggle-right-sidebar', { delay: 100 })
+  }
+  await expect(sidebar).toHaveClass(open ? /\bopen\b/ : /\bclosed\b/)
+  await waitForStableWidth(page, RIGHT_SIDEBAR)
 }
 
 async function resizeWindow(app: ElectronApplication, page: Page, width: number, height: number) {
@@ -250,37 +265,40 @@ test('overlay sidebar on small screens has no extended grab area', async ({ page
 })
 
 test('left and right sidebars are resized independently', async ({ page }) => {
-  await page.click('button.toggle-right-sidebar', { delay: 100 })
-  const right = page.locator('#right-sidebar')
-  await expect(right).toHaveClass(/\bopen\b/)
-  const rightWidth = () => right.evaluate(el => el.getBoundingClientRect().width)
-  await expect.poll(rightWidth).toBeGreaterThan(300)
-  await page.waitForTimeout(500)
-
-  const before = { left: await waitForStableWidth(page), right: await rightWidth() }
-  const grab = await grabPoint(page)
-  expect(await hits(page, RESIZER, grab.x, grab.y)).toBe(true)
-  await dragBy(page, grab, 40)
-  const left = await waitForStableWidth(page)
-  expect(Math.abs(left - (before.left + 40))).toBeLessThanOrEqual(1.5)
-  expect(await rightWidth()).toBe(before.right)
-
-  const line = await rectOf(page, '#right-sidebar > .resizer')
-  const from = { x: line.right + 7, y: line.top + line.height / 2 }
-  expect(await hits(page, '#right-sidebar > .resizer', from.x, from.y)).toBe(true)
-  const savedRight = await page.evaluate(() => localStorage.getItem('ls-right-sidebar-width'))
+  const savedRight = await page.evaluate(key => localStorage.getItem(key), RIGHT_WIDTH_KEY)
   try {
+    await toggleRightSidebar(page, true)
+    const before = {
+      left: await waitForStableWidth(page),
+      right: await waitForStableWidth(page, RIGHT_SIDEBAR),
+    }
+
+    const grab = await grabPoint(page)
+    expect(await hits(page, RESIZER, grab.x, grab.y)).toBe(true)
+    await dragBy(page, grab, 40)
+    const left = await waitForStableWidth(page)
+    expect(Math.abs(left - (before.left + 40))).toBeLessThanOrEqual(1.5)
+    expect(await waitForStableWidth(page, RIGHT_SIDEBAR)).toBe(before.right)
+
+    const line = await rectOf(page, RIGHT_RESIZER)
+    const from = { x: line.right + 7, y: line.top + line.height / 2 }
+    expect(await hits(page, RIGHT_RESIZER, from.x, from.y)).toBe(true)
     await dragBy(page, from, -30)
-    await expect.poll(async () => Math.abs(await rightWidth() - (before.right + 30))).toBeLessThanOrEqual(1.5)
+    const right = await waitForStableWidth(page, RIGHT_SIDEBAR)
+    expect(Math.abs(right - (before.right + 30))).toBeLessThanOrEqual(1.5)
     expect(await waitForStableWidth(page)).toBe(left)
   } finally {
+    await page.mouse.up()
+    await toggleRightSidebar(page, false)
     // the width is read from the storage when the sidebar opens
-    await page.click('button.toggle-right-sidebar', { delay: 100 })
-    await page.evaluate(width => localStorage.setItem('ls-right-sidebar-width', width), savedRight ?? '"40%"')
-    await page.click('button.toggle-right-sidebar', { delay: 100 })
-    await page.click('button.toggle-right-sidebar', { delay: 100 })
+    await page.evaluate(([key, width]) => localStorage.setItem(key, width),
+      [RIGHT_WIDTH_KEY, savedRight ?? '"40%"'])
+    await toggleRightSidebar(page, true)
+    await toggleRightSidebar(page, false)
     if (savedRight === null) {
-      await page.evaluate(() => localStorage.removeItem('ls-right-sidebar-width'))
+      await page.evaluate(key => localStorage.removeItem(key), RIGHT_WIDTH_KEY)
     }
   }
+  // left open, its blocks would be counted by the specs that follow
+  await expect(page.locator(RIGHT_SIDEBAR)).toHaveClass(/\bclosed\b/)
 })
