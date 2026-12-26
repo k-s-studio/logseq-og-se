@@ -1,17 +1,23 @@
 (ns frontend.components.page-properties
-  "The Set property menu above a page title. It writes to the frontmatter of the
-  page, see frontend.util.page-property."
+  "The properties of a Markdown page: the panel under the page title that shows
+  them, and the menu to set them. The menu writes to the frontmatter of the page,
+  see frontend.util.page-property."
   (:require [clojure.string :as string]
+            [frontend.components.block :as component-block]
             [frontend.components.select :as select]
             [frontend.config :as config]
             [frontend.context.i18n :refer [t]]
             [frontend.handler.editor :as editor-handler]
             [frontend.handler.notification :as notification]
             [frontend.handler.page :as page-handler]
+            [frontend.handler.route :as route-handler]
+            [frontend.mixins :as mixins]
             [frontend.search :as search]
+            [frontend.state :as state]
             [frontend.ui :as ui]
             [frontend.util :as util]
             [frontend.util.page-property :as page-property]
+            [frontend.util.property :as property]
             [logseq.graph-parser.property :as gp-property]
             [logseq.shui.ui :as shui]
             [rum.core :as rum]))
@@ -150,8 +156,25 @@
         (for [value values]
           [:a.menu-link.flex.px-2.py-1.text-sm {:key value :on-click #(save! value)} value])])]))
 
-(rum/defcs property-menu < (rum/local nil ::key)
-  [state page-name close-fn]
+(defn- close-on-outside-click
+  "The dropdown does so too, but not where a parent keeps mouse events to itself,
+  as a journal does"
+  [state]
+  (let [[_ close-fn] (:rum/args state)]
+    (mixins/listen state js/window "mousedown"
+                   (fn [^js e]
+                     (when-let [^js dropdown (some-> ^js (rum/dom-node state) (.closest ".ui__dropdown-trigger"))]
+                       (when-not (.contains dropdown (.-target e))
+                         (close-fn))))
+                   {:capture true})))
+
+(rum/defcs property-menu < (rum/local nil ::key) (mixins/event-mixin close-on-outside-click)
+  {:will-mount (fn [state]
+                 (let [[_ _ initial-key] (:rum/args state)]
+                   (reset! (::key state) initial-key)
+                   state))}
+  "Starts with the list of properties, or with `initial-key` if there is one"
+  [state page-name close-fn _initial-key]
   (let [*key (::key state)
         k @*key]
     [:div.ls-page-property-menu
@@ -172,6 +195,9 @@
           (pages-value page-name k)
           (text-value page-name k close-fn))])]))
 
+(def ^:private menu-class
+  (util/hiccup->class "origin-top-left.absolute.left-0.mt-1"))
+
 (rum/defc title-actions
   [page-name]
   (when-not (or config/publishing? (util/mobile?))
@@ -185,5 +211,78 @@
           :on-click (fn [] (toggle-fn))}
          (t :page-property/set-property)))
       (fn [{:keys [close-fn]}]
-        (property-menu page-name close-fn))
-      {:modal-class (util/hiccup->class "origin-top-left.absolute.left-0.mt-1")})]))
+        (property-menu page-name close-fn nil))
+      {:modal-class menu-class})]))
+
+(defn- open-property-page!
+  [k]
+  (when (contains? #{true nil} (:property-pages/enabled? (state/get-config)))
+    (route-handler/redirect-to-page! k)))
+
+(rum/defc panel-row
+  [config page-name block [k value] read-only?]
+  (let [k-name (name k)
+        label (get (into {} (built-in-labels)) k-name k-name)
+        content (fn [open-fn]
+                  [:<>
+                   [:div.ls-page-property-name
+                    (ui/icon (case k-name "tags" "hash" "alias" "tags" "letter-t") {:size 15})
+                    (if open-fn
+                      [:a.ls-page-property-key
+                       {:data-property k-name
+                        :on-click (fn [^js e]
+                                    (if (util/meta-key? e)
+                                      (open-property-page! k-name)
+                                      (open-fn)))}
+                       label]
+                      [:span.ls-page-property-key {:data-property k-name} label])]
+                   [:div.ls-page-property-value
+                    (when open-fn
+                      {:class "cursor-pointer"
+                       ;; links in the value do their own thing
+                       :on-click (fn [^js e]
+                                   (when-not (.closest (.-target e) "a, button, input, .page-ref, .block-ref")
+                                     (open-fn)))})
+                    [:span.ls-page-property-bullet]
+                    [:div.flex-1.min-w-0
+                     (component-block/property-value-cp config block k value)]]])]
+    (if read-only?
+      [:div.ls-page-property-row (content nil)]
+      (ui/dropdown
+       (fn [{:keys [open-fn]}] (content open-fn))
+       (fn [{:keys [close-fn]}] (property-menu page-name close-fn k-name))
+       {:trigger-class "ls-page-property-row"
+        :modal-class menu-class}))))
+
+(rum/defc panel
+  "Shows the properties of `block`, the frontmatter block of the page"
+  [config page-name block read-only?]
+  (let [{:block/keys [properties properties-order invalid-properties]} block
+        read-only? (or read-only? config/publishing? (util/mobile?))
+        ;; without an order nothing would be filtered
+        rows (when (seq properties)
+               (property/get-visible-ordered-properties properties
+                                                        (or (seq properties-order) (keys properties))
+                                                        {:pre-block? true
+                                                         :page-id (:db/id (:block/page block))}))]
+    (when (or (seq rows) (seq invalid-properties))
+      [:div.ls-page-properties
+       (component-block/invalid-properties-cp invalid-properties)
+       (when (seq rows)
+         [:div.ls-page-properties-rows
+          (for [[k :as row] rows]
+            (rum/with-key (panel-row config page-name block row read-only?) (name k)))])
+       (when (and (seq rows) (not read-only?))
+         (ui/dropdown
+          (fn [{:keys [toggle-fn]}]
+            (shui/button
+             {:variant :secondary
+              :size :sm
+              :class "ls-add-page-property px-2 py-0 h-6 text-xs"
+              :on-click (fn [] (toggle-fn))}
+             (ui/icon "plus" {:size 13})
+             [:span.ml-1 (t :page-property/add-property)]))
+          (fn [{:keys [close-fn]}]
+            (property-menu page-name close-fn nil))
+          {:trigger-class "ls-add-page-property-wrap"
+           :modal-class menu-class}))])))

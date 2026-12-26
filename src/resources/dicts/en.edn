@@ -870,6 +870,7 @@
   :dev/show-page-ast               "(Dev) Show page AST"
   :window/close                    "Close window"}
  :page-property/set-property "Set property"
+ :page-property/add-property "Add property"
  :page-property/add-or-change "Add or change property"
  :page-property/create "Create property “{1}”"
  :page-property/tags "Tags"

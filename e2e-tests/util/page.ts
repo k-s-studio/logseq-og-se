@@ -17,6 +17,11 @@ export async function renamePage(page: Page, new_name: string) {
 export async function setPageProperty(page: Page, key: string, value: string) {
   await page.hover('.ls-page-title')
   await page.click('.ls-set-page-property')
+  await fillPagePropertyMenu(page, key, value)
+}
+
+// Picks a property in the list the open menu shows, and sets it. The menu is left when done.
+export async function fillPagePropertyMenu(page: Page, key: string, value: string) {
   const input = page.locator('.ls-page-property-menu input[type="text"]')
   await input.fill(key)
   await input.press('Enter')

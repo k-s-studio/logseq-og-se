@@ -530,6 +530,20 @@
     (when (:block/uuid target-block)
       (db/pull [:block/uuid (:block/uuid target-block)]))))
 
+(defn- below-page-properties
+  "[target-block sibling?] for inserting `blocks`. The frontmatter stays the first
+  thing on the page and gets no children, so blocks aimed there go right after it."
+  [blocks target-block sibling?]
+  (let [first-block (if (page-block? target-block)
+                      (some-> (tree/-get-down (block target-block)) :data :db/id db/entity)
+                      target-block)]
+    (if (and (not (contains? (set (map :db/id blocks)) (:db/id first-block)))
+             (if (page-block? target-block)
+               (db-model/frontmatter-block? first-block)
+               (db-model/page-properties-only? first-block)))
+      [(get-target-block first-block) true]
+      [target-block sibling?])))
+
 (defn insert-blocks
   "Insert blocks as children (or siblings) of target-node.
   Args:
@@ -549,6 +563,7 @@
          (s/valid? ::block-map-or-entity target-block)]}
   (let [target-block' (get-target-block target-block)
         _ (assert (some? target-block') (str "Invalid target: " target-block))
+        [target-block' sibling?] (below-page-properties blocks target-block' sibling?)
         sibling? (if (page-block? target-block') false sibling?)
         move? (contains? #{:move-blocks :move-blocks-up-down :indent-outdent-blocks} outliner-op)
         keep-uuid? (if move? true keep-uuid?)
@@ -734,10 +749,13 @@
          (s/valid? ::block-map-or-entity target-block)]]
   (let [target-block (get-target-block target-block)
         _ (assert (some? target-block) (str "Invalid target: " target-block))
+        [target-block sibling?] (below-page-properties blocks target-block sibling?)
         non-consecutive-blocks? (seq (db-model/get-non-consecutive-blocks blocks))
         original-position? (move-to-original-position? blocks target-block sibling? non-consecutive-blocks?)]
     (when (and (not (contains? (set (map :db/id blocks)) (:db/id target-block)))
-               (not original-position?))
+               (not original-position?)
+               ;; frontmatter only works at the start of its page
+               (not-any? db-model/frontmatter-block? blocks))
       (let [parents (->> (db/get-block-parents (state/get-current-repo) (:block/uuid target-block))
                          (map :db/id)
                          (set))
