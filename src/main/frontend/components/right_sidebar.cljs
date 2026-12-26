@@ -336,6 +336,8 @@
 (rum/defc sidebar-resizer
   [sidebar-open? sidebar-id handler-position]
   (let [el-ref (rum/use-ref nil)
+        ;; Distance from the edge of the sidebar to where the pointer grabbed the separator
+        *grab-offset (rum/use-ref 0)
         min-px-width 320 ; Custom window controls width
         min-ratio 0.1
         max-ratio 0.7
@@ -362,7 +364,7 @@
                    (let [width js/document.documentElement.clientWidth
                          min-ratio (max min-ratio (/ min-px-width width))
                          sidebar-el (js/document.getElementById sidebar-id)
-                         offset (.-pageX e)
+                         offset (- (.-pageX e) (rum/deref *grab-offset))
                          ratio (.toFixed (/ offset width) 6)
                          ratio (if (= handler-position :west) (- 1 ratio) ratio)
                          cursor-class (str "cursor-" (first (name handler-position)) "-resize")]
@@ -382,7 +384,11 @@
                          #(.. js/document.documentElement -classList (remove cursor-class)))
                        (when (> ratio (/ min-ratio 2)) (state/open-right-sidebar!)))))}}))
              (.styleCursor false)
-             (.on "dragstart" add-resizing-class)
+             (.on "dragstart" (fn [^js/MouseEvent e]
+                                (when-let [sidebar-el (js/document.getElementById sidebar-id)]
+                                  (rum/set-ref! *grab-offset
+                                                (- (.-pageX e) (.-left (.getBoundingClientRect sidebar-el)))))
+                                (add-resizing-class)))
              (.on "dragend" remove-resizing-class)
              (.on "keydown" (fn [e]
                               (when-let [sidebar-el (js/document.getElementById sidebar-id)]

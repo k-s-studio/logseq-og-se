@@ -619,6 +619,18 @@
 
   &.open {
     max-width: 60vw;
+
+    /* Widen the grab area of the 3px line, only towards the sidebar: the scrollbar
+       of the main content is on the other side. It ends where the items start (12px),
+       and begins below the topbar, whose buttons are right next to the line. */
+    > .resizer::after {
+      @apply absolute bottom-0;
+
+      content: "";
+      top: var(--ls-headbar-height);
+      left: 100%;
+      width: 8px;
+    }
   }
 
   &-scollable {
