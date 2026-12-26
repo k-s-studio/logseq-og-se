@@ -438,6 +438,12 @@
   &.is-resizing {
     @apply transition-none;
 
+    /* The sidebar grows over the point where the drag started: without this, the browser
+       may start dragging the (draggable) page there, which cancels the resizing. */
+    .left-sidebar-inner {
+      pointer-events: none;
+    }
+
     .left-sidebar-resizer {
       @apply bg-primary/90;
     }

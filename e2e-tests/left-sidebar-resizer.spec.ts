@@ -189,6 +189,19 @@ test('drag from the extended grab area resizes the sidebar', async ({ page }) =>
   expect(Math.abs(narrower - (wider - 60))).toBeLessThanOrEqual(1.5)
 })
 
+test('drag next to a draggable page of the sidebar resizes the sidebar', async ({ page }) => {
+  await createRandomPage(page)
+  await page.keyboard.press('Escape')
+  const { width } = await rectOf(page, SIDEBAR)
+  const item = await rectOf(page, `${SIDEBAR} .recent-item`)
+  const { x } = await grabPoint(page)
+
+  // the first move already puts the item below the point where the drag started
+  await dragBy(page, { x, y: item.top + item.height / 2 }, 100)
+  const wider = await waitForStableWidth(page)
+  expect(Math.abs(wider - (width + 100))).toBeLessThanOrEqual(1.5)
+})
+
 for (const offset of [-3, GRAB_WIDTH - 1]) {
   test(`small drag does not jump, grabbed ${offset}px from the right edge of the line`, async ({ page }) => {
     const { width } = await rectOf(page, SIDEBAR)
