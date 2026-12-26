@@ -484,6 +484,21 @@
       .left-sidebar-inner {
         overflow: visible;
       }
+
+      /* Widen the grab area of the 3px line, only towards the main content: the
+         scrollbar of the sidebar is right next to the line on the other side. It ends
+         where the icon of the fold arrows starts in wide mode and narrow windows. */
+      .left-sidebar-resizer {
+        overflow: visible;
+
+        &::after {
+          @apply absolute top-0 bottom-0;
+
+          content: "";
+          left: 100%;
+          width: 4px;
+        }
+      }
     }
 
     > .shade-mask {
