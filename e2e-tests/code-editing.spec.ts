@@ -192,7 +192,7 @@ test('click outside to exit', async ({ page }) => {
   await page.type('.CodeMirror textarea', '  DEF\nGHI')
 
   await page.waitForTimeout(500)
-  await page.click('text=Click')
+  await page.click('.ls-block >> text=Click')
   await page.waitForTimeout(500)
   // NOTE: auto-indent is on
   expect(await page.inputValue('.block-editor textarea')).toBe('Header ``Click``\n```\n  ABC  DEF\n  GHI\n```')
@@ -207,7 +207,7 @@ test('click language label to exit #3463', async ({ page, block }) => {
   await page.type('.CodeMirror textarea', '#include<iostream>')
 
   await page.waitForTimeout(500)
-  await page.click('text=cpp') // the language label
+  await page.click('.extensions__code-lang') // the language label
   await page.waitForTimeout(500)
   expect(await page.inputValue('.block-editor textarea')).toBe('```cpp\n#include<iostream>\n```')
 })
