@@ -40,7 +40,14 @@ npx electron-forge make --targets "@electron-forge/maker-squirrel,@electron-forg
 ## 更新來源
 更新檢查指向本 repo（`k-s-studio/logseq-og-se`）的 GitHub Releases，**共四處須一致**：`src/electron/electron/core.cljs` 的 `:repo`（手動檢查與啟動時預檢）、`resources/package.json` 的 `repository`（`update-electron-app` 讀它）、`resources/forge.config.js` 的 `publisher-github`、`settings.cljs` 裡的 Releases 連結。
 
-`update.electronjs.org` 官方文件載明：repo 必須公開；Windows 資產須為 `.zip` 或 `.exe`，檔名含 `-win32` 與架構（如 `-x64`）。**未載明、尚待實測**：是否忽略 pre-release（forge 的 `publisher-github` 設了 `prerelease: true`）、是否需要 `RELEASES`／`nupkg`、沒有 Release 時回傳什麼狀態碼。
+`update.electronjs.org` 官方文件載明：repo 必須公開；Windows 資產須為 `.zip` 或 `.exe`，檔名含 `-win32` 與架構（如 `-x64`）。**未載明、尚待實測**：是否忽略 pre-release（forge 的 `publisher-github` 設了 `prerelease: true`）、沒有 Release 時回傳什麼狀態碼。
+
+**已實測**（2026-12-28，已安裝的 1.0.4 自動更新到 1.0.5，Release 為正式版、非 pre-release）：
+- 啟動時的自動更新由 Squirrel 執行，下載的是 Release 裡的 `RELEASES` 與 `-full.nupkg`，**這兩個資產不能省**。
+- 資產檔名用 `win-x64`（不含 `-win32`）也能被辨識。
+- 新版在 App 執行中靜默裝到 `%LOCALAPPDATA%\Logseq-OG-SE\app-<ver>`，重開 App 後生效。排查看同一層的 `Squirrel-CheckForUpdate.log`、`Squirrel-Update.log`。
+
+**次版號上限**：`updater.cljs` 的 `init-auto-updater` 只在遠端次版號 ≤ 10 時自動更新（上游為鎖定 0.10.* 而加）。發佈 1.11.0 以上之前要先改掉，否則啟動時的自動更新會無聲停止；設定頁的手動檢查不受影響。
 
 ## 不要碰的指令（其他平台）
 `release-app`、`run-android-release`、`run-ios-release`、`ios:dev`、`android:dev`、`npx cap ...`
