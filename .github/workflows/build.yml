@@ -4,11 +4,11 @@ on:
   push:
     branches: [master]
     paths-ignore:
-      - '*.md'
+      - '**.md'
   pull_request:
     branches: [master]
     paths-ignore:
-      - '*.md'
+      - '**.md'
 
 env:
   CLOJURE_VERSION: '1.11.1.1413'
