@@ -119,11 +119,16 @@
 ;;; State
 
 (defonce ^:private *matches (atom []))
+;; Whether the page or the query has changed since they were found
+(defonce ^:private *stale? (atom true))
+;; What has been highlighted last: id of a block -> its :node and the :ranges of its matches
+(defonce ^:private *rendered (atom {}))
 ;; The current match has still to be scrolled to
 (defonce ^:private *scroll-tries (atom 0))
 (defonce ^:private *replacing? (atom false))
 
-(def ^:private highlight-name "find-in-page-current")
+(def ^:private all-highlight "find-in-page-match")
+(def ^:private current-highlight "find-in-page-current")
 
 (defn- bar
   []
@@ -138,16 +143,15 @@
   []
   (boolean (and (:active? (bar)) (:replace? (bar)))))
 
-;;; Highlight of the current match
+;;; Highlights
 
-(def ^:private block-attrs-selector
-  ":not([data-embed]):not([data-query]):not([data-transclude])")
+(def ^:private blocks-selector
+  "CSS selector of the blocks in the main view, not of embeds and references"
+  "#main-content-container .page-blocks-inner .ls-block:not([data-embed]):not([data-query]):not([data-transclude])")
 
 (defn block-selector
-  "CSS selector of a block in the main view, not of its embeds and references"
   [block-uuid]
-  (str "#main-content-container .page-blocks-inner .ls-block[blockid=\"" block-uuid "\"]"
-       block-attrs-selector))
+  (str blocks-selector "[blockid=\"" block-uuid "\"]"))
 
 (def ^:private foreign-text-selector
   "What is rendered in a block without being its own text"
@@ -170,33 +174,48 @@
         (recur (conj result n))
         result))))
 
-(defn- set-boundary!
-  "Puts the start or the end of `range` at `offset` in the text of `nodes`"
-  [nodes offset end? f]
-  (loop [[^js node & others] nodes
-         offset offset]
-    (when node
-      (let [length (count (.-data node))]
-        (if (or (< offset length) (and end? (= offset length)))
-          (f node offset)
-          (recur others (- offset length)))))))
+(defn- text-ranges
+  "DOM ranges for `positions`, ascending [start end] in the text of `nodes`. Goes
+  through the nodes once. The nil among the positions stay nil."
+  [nodes positions]
+  (loop [[^js node & others :as nodes] nodes
+         node-start 0
+         [[start end :as position] & more :as positions] positions
+         ^js range nil
+         result []]
+    (cond
+      (or (nil? node) (empty? positions))
+      result
 
-(defn- match-range
-  "The DOM range of a match, nil if it isn't rendered as such"
-  [^js block-node match]
+      (nil? position)
+      (recur nodes node-start more nil (conj result nil))
+
+      :else
+      (let [node-end (+ node-start (count (.-data node)))]
+        (cond
+          (and (nil? range) (< start node-end))
+          (recur nodes node-start positions
+                 (doto (js/document.createRange) (.setStart node (- start node-start)))
+                 result)
+
+          (and range (<= end node-end))
+          (do
+            (.setEnd range node (- end node-start))
+            (recur nodes node-start more nil (conj result range)))
+
+          :else
+          (recur others node-end positions range result))))))
+
+(defn- block-ranges
+  "The DOM ranges of `matches`, all those of one block"
+  [^js block-node matches]
   (when-let [content-node (.querySelector block-node ".block-content")]
     (let [{:keys [q match-case?]} (bar)
-          {:block/keys [content format]} (db/entity (:db/id match))
+          {:block/keys [content format]} (db/entity (:db/id (first matches)))
           nodes (text-nodes content-node)
-          text (string/join (map #(.-data ^js %) nodes))
-          block-matches (filterv #(= (:db/id %) (:db/id match)) @*matches)]
-      (when-let [[start end] (find-replace/rendered-match
-                              content (mapv (juxt :start :end) block-matches) (:nth match)
-                              text q match-case? format)]
-        (let [range (js/document.createRange)]
-          (set-boundary! nodes start false #(.setStart range %1 %2))
-          (set-boundary! nodes end true #(.setEnd range %1 %2))
-          range)))))
+          text (string/join (map #(.-data ^js %) nodes))]
+      (text-ranges nodes (find-replace/rendered-matches
+                          content (mapv (juxt :start :end) matches) text q match-case? format)))))
 
 (defn- scroll-into-view!
   [^js target]
@@ -227,35 +246,60 @@
 
 (defn- clear-highlight!
   []
-  (some-> js/CSS.highlights (.delete highlight-name)))
+  (reset! *rendered {})
+  (doseq [k [all-highlight current-highlight]]
+    (.delete js/CSS.highlights k)))
+
+(defn- set-highlight!
+  [k priority ranges]
+  (let [highlight (js/Highlight.)]
+    (set! (.-priority highlight) priority)
+    (doseq [range ranges]
+      (.add highlight range))
+    (.set js/CSS.highlights k highlight)))
 
 (defn- current-match
   []
   (when-let [idx (:current (bar))]
     (nth @*matches idx nil)))
 
-(defn sync-highlight!
-  "Highlights the current match in what is rendered now. Runs again whenever the
-  page renders, as that replaces the text."
+(declare sync-highlight!)
+
+(defn- show-current!
+  "Marks the current match, and scrolls to it if that is still to be done"
   []
-  (clear-highlight!)
-  (when-let [match (and (replace-mode?) (current-match))]
-    (let [scroll? (pos? @*scroll-tries)
-          ^js block-node (js/document.querySelector (block-selector (:block/uuid match)))
-          range (when block-node (match-range block-node match))]
-      (update-bar! {:highlighted-block (when (and block-node (not range)) (:block/uuid match))})
-      (when range
-        (.set js/CSS.highlights highlight-name (js/Highlight. range)))
-      (when scroll?
-        (if block-node
+  (when-let [match (current-match)]
+    (let [{:keys [^js node ranges]} (get @*rendered (str (:block/uuid match)))
+          range (nth ranges (:nth match) nil)]
+      (update-bar! {:highlighted-block (when (and node (not range)) (:block/uuid match))})
+      (set-highlight! current-highlight 1 (when range [range]))
+      (when (pos? @*scroll-tries)
+        (if node
           (do
             (reset! *scroll-tries 0)
-            (scroll-into-view! (or range (.querySelector block-node ".block-main-container") block-node)))
+            (scroll-into-view! (or range (.querySelector node ".block-main-container") node)))
           (do
             (swap! *scroll-tries dec)
             (load-block! match)
             ;; When loading it changes nothing on the page there is no next run
             (js/setTimeout sync-highlight! 100)))))))
+
+(defn sync-highlight!
+  "Highlights the matches in what is rendered now. Runs again whenever the page
+  renders, as that replaces the text. Goes through the page once."
+  []
+  (clear-highlight!)
+  (when (and (replace-mode?) (seq @*matches))
+    (let [block-matches (group-by (comp str :block/uuid) @*matches)]
+      (reset! *rendered
+              (into {}
+                    (keep (fn [^js node]
+                            (let [id (.getAttribute node "blockid")]
+                              (when-let [matches (get block-matches id)]
+                                [id {:node node :ranges (block-ranges node matches)}]))))
+                    (array-seq (js/document.querySelectorAll blocks-selector))))
+      (set-highlight! all-highlight 0 (mapcat #(remove nil? (:ranges %)) (vals @*rendered)))
+      (show-current!))))
 
 ;;; Search
 
@@ -265,8 +309,7 @@
                 :matches (when (seq (:q (bar)))
                            {:matches (count @*matches)
                             :activeMatchOrdinal (if idx (inc idx) 0)})})
-  (when scroll? (reset! *scroll-tries 30))
-  (sync-highlight!))
+  (when scroll? (reset! *scroll-tries 30)))
 
 (defn refresh!
   "Finds the matches again. The current one stays where it is, or is the next one
@@ -282,16 +325,24 @@
                          (scope-matches (db/get-db) (current-root-ids) q
                                         {:match-case? match-case?
                                          :title-collapse? (:outliner/block-title-collapse-enabled? (state/get-config))})))
-      (set-current! (find-replace/next-match-index @*matches position) scroll?))))
+      (reset! *stale? false)
+      (set-current! (find-replace/next-match-index @*matches position) scroll?)
+      (sync-highlight!))))
 
 (let [[search stop] (util/cancelable-debounce #(refresh! :scroll? true) 200)]
-  (def ^:private debounced-refresh! search)
+  (def ^:private debounced-refresh!
+    (fn []
+      (reset! *stale? true)
+      (search)))
   (def ^:private stop-debounced-refresh! stop))
 
-(def ^:private refresh-on-change!
-  "The page has changed below the bar. While the query is being composed it waits
+(let [[refresh] (util/cancelable-debounce #(when-not (:composing? (bar)) (refresh!)) 100)]
+  (defn- refresh-on-change!
+    "The page has changed below the bar. While the query is being composed it waits
   for the end of that."
-  (first (util/cancelable-debounce #(when-not (:composing? (bar)) (refresh!)) 100)))
+    []
+    (reset! *stale? true)
+    (refresh)))
 
 (defn search!
   "Searches a bit after the last call"
@@ -312,12 +363,13 @@
     (do
       (stop-debounced-refresh!)
       (let [before (current-match)]
-        (refresh! :scroll? true)
+        (when @*stale? (refresh! :scroll? true))
         (when-let [idx (:current (bar))]
           ;; The query could have been changed since, its first match is the next one then
           (when (and before (= (select-keys before [:order :start :end])
                                (select-keys (current-match) [:order :start :end])))
-            (set-current! (mod ((if backward? dec inc) idx) (count @*matches)) true)))))
+            (set-current! (mod ((if backward? dec inc) idx) (count @*matches)) true)
+            (show-current!)))))
     (do
       (state/set-state! [:ui/find-in-page :backward?] backward?)
       (search-handler/debounced-search))))
@@ -378,7 +430,9 @@
            (save-matches! [match] replacement)
            (refresh! :scroll? true :position [order (+ start (count replacement))]))
          ;; Never replace something that hasn't been shown as the current match
-         (set-current! (:current (bar)) true))))))
+         (do
+           (set-current! (:current (bar)) true)
+           (show-current!)))))))
 
 (defn replace-all!
   []

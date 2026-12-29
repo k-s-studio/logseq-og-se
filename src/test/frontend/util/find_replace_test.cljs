@@ -81,15 +81,13 @@
       [2 8] 0)
     (is (nil? (find-replace/next-match-index [] [0 0])))))
 
-(deftest rendered-match
-  (let [rendered (fn [content q nth-match text & [format]]
-                   (find-replace/rendered-match content (vec (found content q)) nth-match text q false (or format :markdown)))]
-    (is (= [4 7] (rendered "foo **foo**" "foo" 1 "foo foo")))
+(deftest rendered-matches
+  (let [rendered (fn [content q text & [format]]
+                   (find-replace/rendered-matches content (found content q) text q false (or format :markdown)))]
+    (is (= [[0 3] [4 7]] (rendered "foo **foo**" "foo" "foo foo")))
+    (is (= [[1 2] [3 4]] (rendered "| `A`、`B`、`C` |" "、" "A、B、C")))
     (testing "the target of a link isn't rendered"
-      (is (= [0 3] (rendered "[foo](http://foo.com) foo" "foo" 0 "foo foo")))
-      (is (nil? (rendered "[foo](http://foo.com) foo" "foo" 1 "foo foo")))
-      (is (= [4 7] (rendered "[foo](http://foo.com) foo" "foo" 2 "foo foo")))
-      (is (nil? (rendered "[[http://foo.com][foo]]" "foo" 0 "foo" :org)))
-      (is (= [0 3] (rendered "[[http://foo.com][foo]]" "foo" 1 "foo" :org))))
+      (is (= [[0 3] nil [4 7]] (rendered "[foo](http://foo.com) foo" "foo" "foo foo")))
+      (is (= [nil [0 3]] (rendered "[[http://foo.com][foo]]" "foo" "foo" :org))))
     (testing "nothing is guessed when the numbers differ"
-      (is (nil? (rendered "foo $foo$" "foo" 0 "foo"))))))
+      (is (= [nil nil] (rendered "foo $foo$" "foo" "foo"))))))

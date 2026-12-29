@@ -117,17 +117,22 @@
                              matches))
         0)))
 
-(defn rendered-match
-  "[start end] in `text`, the rendered text of the block, of the match `nth` of
-  `matches` in its source. nil when it can't be told for sure, e.g. because it is
-  in the target of a link and not rendered at all."
-  [content matches nth-match text q match-case? format]
+(defn rendered-matches
+  "For each of `matches` in the source of a block its [start end] in `text`, the
+  rendered text of the block. nil for those where it can't be told for sure, e.g.
+  because they are in the target of a link and not rendered at all."
+  [content matches text q match-case? format]
   (let [targets (if (= format :org)
                   (pattern-ranges #"\[\[([^\]\n]+)\]\[" content 1 2)
                   (pattern-ranges #"\]\(([^)\n]*)\)" content 1 1))
-        visible? (fn [match] (not-any? #(overlap? match %) targets))
-        match (nth matches nth-match)
+        visible? (mapv (fn [match] (not-any? #(overlap? match %) targets)) matches)
         rendered (find-in-text text q match-case?)]
-    (when (and (visible? match)
-               (= (count rendered) (count (filter visible? matches))))
-      (nth rendered (count (filter visible? (take nth-match matches)))))))
+    (if (= (count rendered) (count (filter true? visible?)))
+      (loop [[v & others] visible?
+             rendered rendered
+             result []]
+        (cond
+          (nil? v) result
+          v (recur others (rest rendered) (conj result (first rendered)))
+          :else (recur others rendered (conj result nil))))
+      (mapv (constantly nil) matches))))

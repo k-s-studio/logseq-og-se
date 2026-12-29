@@ -59,6 +59,10 @@ const highlighted = (page: Page) => page.evaluate(() => {
   }
 })
 
+// The text of every match that is highlighted
+const allHighlighted = (page: Page) => page.evaluate(() =>
+  [...((CSS as any).highlights.get('find-in-page-match') || [])].map((range) => range.toString()))
+
 // All specs of a shard share one window
 test.afterEach(async ({ page }) => {
   if (await bar(page).count()) await closeBar(page)
@@ -110,6 +114,7 @@ test('the search with the row collapsed is that of Electron', async ({ page, gra
   await button(page, 'Toggle Replace').click()
   await expect(count(page)).toHaveText(/^\d\/2$/)
   expect(await highlighted(page)).toBeNull()
+  expect(await allHighlighted(page)).toEqual([])
   await expect(findInput(page)).toHaveValue('needle')
 })
 
@@ -244,6 +249,44 @@ test('only the block that is zoomed into, and its descendants', async ({ page, g
   await expect(count(page)).toHaveText(/^\d\/5$/)
 })
 
+test('a table that is zoomed into', async ({ page, graphDir }) => {
+  const name = newName('table')
+  const table = `- | 名稱 | 值 |
+  | --- | --- |
+  | 甲 | \`A\`、\`B\` |
+  | 乙、丙 | \`C\`、\`D\`、\`E\` |`
+  const content = (table: string) => `- 一、二、三\n${table}\n- 四、五\n\t- 六、七`
+  await openFile(page, graphDir, name, content(table))
+  await openReplace(page, '、', '/')
+  await expect(count(page)).toHaveText('1/8')
+  await expect.poll(() => allHighlighted(page)).toEqual(Array(8).fill('、'))
+  await expect.poll(async () => (await highlighted(page))?.block).toBe('一、二、三')
+  await closeBar(page)
+  expect(await allHighlighted(page)).toEqual([])
+
+  await blocks(page).nth(1).locator('.bullet-container').first().click()
+  await expect(blocks(page)).toHaveCount(1)
+  await openReplace(page, '、', '/')
+  await expect(count(page)).toHaveText('1/4')
+  await expect.poll(() => allHighlighted(page)).toEqual(Array(4).fill('、'))
+  await expect.poll(async () => (await highlighted(page))?.text).toBe('、')
+  // at the text itself, and not around the block
+  expect(await page.evaluate(() =>
+    [...(CSS as any).highlights.get('find-in-page-match')].map((range) =>
+      range.startContainer.parentElement.closest('td')?.textContent)))
+    .toEqual(['A、B', '乙、丙', 'C、D、E', 'C、D、E'])
+  await expect(blocks(page).first().locator('.block-content-wrapper')).toHaveCSS('outline-style', 'none')
+
+  await button(page, 'Replace all').click()
+  await expect(count(page)).toHaveText('0/0')
+  await expect(blocks(page).locator('td', { hasText: 'C/D/E' })).toBeVisible()
+  await fileIs(graphDir, name, content(table.replaceAll('、', '/')))
+
+  await page.keyboard.press(modKey + '+z')
+  await expect(count(page)).toHaveText('1/4')
+  await fileIs(graphDir, name, content(table))
+})
+
 test('a block that is being edited is saved first', async ({ page, block, graphDir }) => {
   const name = newName('editing')
   await openFile(page, graphDir, name, '- one\n- two')
@@ -320,6 +363,7 @@ test('blocks that are not rendered yet, and text that never is', async ({ page, 
   const link = blocks(page).nth(1).locator('.block-content-wrapper')
   await expect(link).toHaveCSS('outline-style', 'solid')
   expect(await highlighted(page)).toBeNull()
+  expect(await allHighlighted(page)).toEqual([])
 
   await button(page, 'Next result').click()
   await expect(count(page)).toHaveText('2/2')
