@@ -10,6 +10,7 @@
             [frontend.handler.page :as page-handler]
             [frontend.handler.route :as route-handler]
             [frontend.handler.journal :as journal-handler]
+            [frontend.handler.find-in-page :as find-handler]
             [frontend.handler.search :as search-handler]
             [frontend.handler.ui :as ui-handler]
             [frontend.handler.plugin :as plugin-handler]
@@ -373,13 +374,17 @@
                                              :inactive (not (util/electron?))
                                              :fn       #(search-handler/open-find-in-page!)}
 
+   :go/electron-replace-in-page             {:binding  "mod+h"
+                                             :inactive (not (util/electron?))
+                                             :fn       #(find-handler/open-replace!)}
+
    :go/electron-jump-to-the-next            {:binding  ["enter" "mod+g"]
                                              :inactive (not (util/electron?))
-                                             :fn       #(search-handler/loop-find-in-page! false)}
+                                             :fn       #(find-handler/loop! false)}
 
    :go/electron-jump-to-the-previous        {:binding  ["shift+enter" "mod+shift+g"]
                                              :inactive (not (util/electron?))
-                                             :fn       #(search-handler/loop-find-in-page! true)}
+                                             :fn       #(find-handler/loop! true)}
 
    :go/journals                             {:binding "g j"
                                              :fn      route-handler/go-to-journals!}
@@ -692,6 +697,7 @@
             :go/search-in-page
             :command-palette/toggle
             :go/electron-find-in-page
+            :go/electron-replace-in-page
             :go/electron-jump-to-the-next
             :go/electron-jump-to-the-previous
             :go/backward
@@ -764,6 +770,7 @@
       :go/search-in-page
       :command-palette/toggle
       :go/electron-find-in-page
+      :go/electron-replace-in-page
       :go/electron-jump-to-the-next
       :go/electron-jump-to-the-previous
       :editor/undo

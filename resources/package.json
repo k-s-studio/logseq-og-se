@@ -1,7 +1,7 @@
 {
   "name": "logseq-og-se",
   "productName": "Logseq OG SE",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "main": "electron.js",
   "author": "Logseq",
   "license": "AGPL-3.0",

@@ -82,13 +82,6 @@
   (defonce debounced-search (first cancelable-debounce-search))
   (defonce stop-debounced-search! (second cancelable-debounce-search)))
 
-(defn loop-find-in-page!
-  [backward?]
-  (when (and (get-in @state/state [:ui/find-in-page :active?])
-             (not (state/editing?)))
-    (state/set-state! [:ui/find-in-page :backward?] backward?)
-    (debounced-search)))
-
 (defn electron-exit-find-in-page!
   [& {:keys [clear-state?]
       :or {clear-state? true}}]

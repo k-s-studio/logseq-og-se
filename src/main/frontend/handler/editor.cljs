@@ -300,7 +300,10 @@
     value))
 
 (defn wrap-parse-block
-  [{:block/keys [content format left page uuid level pre-block?] :as block}]
+  "With `raw-content?` the content holds everything the block is stored with,
+  otherwise the parts that the editor hides are added to it: built-in properties
+  and the logbook"
+  [{:block/keys [content format left page uuid level pre-block?] :as block} & {:keys [raw-content?]}]
   (let [block (or (and (:db/id block) (db/pull (:db/id block))) block)
         block (merge block
                      (block/parse-title-and-body uuid format pre-block? (:block/content block)))
@@ -310,10 +313,10 @@
                      (dissoc properties :heading)
                      properties)
         real-content (:block/content block)
-        content (if (and (seq properties) real-content (not= real-content content))
+        content (if (and (seq properties) real-content (not= real-content content) (not raw-content?))
                   (property/with-built-in-properties properties content format)
                   content)
-        content (drawer/with-logbook block content)
+        content (if raw-content? content (drawer/with-logbook block content))
         content (with-timetracking block content)
         first-block? (= left page)
         ast (mldoc/->edn (string/trim content) (gp-mldoc/default-config format))
@@ -373,7 +376,7 @@
            original-uuid (:block/uuid original-block)
            original-props (:block/properties original-block)
            uuid-changed? (not= (:block/uuid block) original-uuid)
-           block' (-> (wrap-parse-block block)
+           block' (-> (wrap-parse-block block :raw-content? (:raw-content? opts))
                       ;; :block/uuid might be changed when backspace/delete
                       ;; a block that has been refed
                       (assoc :block/uuid (:block/uuid block)))
@@ -1337,11 +1340,13 @@
        (save-block-aux! block value opts)))))
 
 (defn save-blocks!
-  [blocks]
-  (outliner-tx/transact!
-   {:outliner-op :save-block}
-   (doseq [[block value] blocks]
-     (save-block-if-changed! block value))))
+  ([blocks]
+   (save-blocks! blocks nil))
+  ([blocks opts]
+   (outliner-tx/transact!
+    {:outliner-op :save-block}
+    (doseq [[block value] blocks]
+      (save-block-if-changed! block value opts)))))
 
 (defn save-current-block!
   "skip-properties? if set true, when editing block is likely be properties, skip saving"

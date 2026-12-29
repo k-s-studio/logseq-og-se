@@ -1,3 +1,7 @@
+:root {
+  --ls-find-in-page-current-color: #ff9632;
+}
+
 #search-in-page {
   z-index: 999;
   background-color: var(--ls-primary-background-color);
@@ -18,4 +22,19 @@
         color: var(--ls-link-text-color);
       }
   }
+
+  .toggle-replace {
+      height: 100%;
+      padding: 0 2px;
+  }
+}
+
+::highlight(find-in-page-match) {
+  background-color: #ffeb3b;
+  color: #000;
+}
+
+::highlight(find-in-page-current) {
+  background-color: var(--ls-find-in-page-current-color, #ff9632);
+  color: #000;
 }
