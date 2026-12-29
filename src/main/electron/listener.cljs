@@ -149,10 +149,13 @@
   (safe-api-call "foundInPage"
                  (fn [data]
                    (let [data' (bean/->clj data)]
-                     (state/set-state! [:ui/find-in-page :matches] data')
                      (dom/remove-style! (dom/by-id "search-in-page-input") :visibility)
                      (dom/set-text! (dom/by-id "search-in-page-placeholder") "")
-                     (ui/focus-element "search-in-page-input"))))
+                     ;; With the replace row the matches are not those of Electron, this
+                     ;; one comes from before it has been expanded
+                     (when-not (get-in @state/state [:ui/find-in-page :replace?])
+                       (state/set-state! [:ui/find-in-page :matches] data')
+                       (ui/focus-element "search-in-page-input")))))
 
   (safe-api-call "loginCallback"
                  (fn [code]

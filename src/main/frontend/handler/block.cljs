@@ -64,6 +64,20 @@
                               (->> (concat result more-data)
                                    (util/distinct-by :db/id))))))
 
+(defn load-until!
+  "Loads more blocks of the page or block `db-id`, that is already shown, until the
+  one with the id `target-id` is among them"
+  [db-id target-id]
+  (let [k (if (:block/name (db/entity db-id))
+            :frontend.db.react/page-blocks
+            :frontend.db.react/block-and-children)]
+    (loop [loaded -1]
+      (when-let [blocks (some-> (get-in @react/query-state [[(state/get-current-repo) k db-id] :result]) deref seq)]
+        (when (and (> (count blocks) loaded)
+                   (not-any? #(= target-id (:db/id %)) blocks))
+          (load-more! db-id (:db/id (last blocks)))
+          (recur (count blocks)))))))
+
 (defn indentable?
   [{:block/keys [parent left]}]
   (when parent

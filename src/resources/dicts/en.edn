@@ -812,6 +812,7 @@
   :whiteboard/clone-down          "Clone down"
   :ui/toggle-brackets             "Toggle whether to display brackets"
   :go/electron-find-in-page       "Find text in page"
+  :go/electron-replace-in-page    "Find and replace text in page"
   :go/electron-jump-to-the-next   "Jump to the next match to your Find bar search"
   :go/electron-jump-to-the-previous "Jump to the previous match to your Find bar search"
   :go/search                      "Search pages and blocks"
