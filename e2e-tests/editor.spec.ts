@@ -835,7 +835,8 @@ test('copy blocks should remove all ref-related values', async ({ page, block })
   await expect(page.locator('.open-block-ref-link')).toHaveCount(1)
 
   await page.keyboard.press('ArrowUp', { delay: 10 })
-  await page.waitForTimeout(100)
+  await page.waitForSelector('.ls-block >> nth=0 >> textarea', { state: 'visible' })
+  await page.waitForTimeout(300) // the editor ignores Escape for 100ms after it has opened
   await page.keyboard.press('Escape')
   await expect(page.locator('.ls-block.selected')).toHaveCount(1)
   await page.keyboard.press(modKey + '+c', { delay: 10 })
@@ -855,7 +856,8 @@ test('undo cut block should recover refs', async ({ page, block }) => {
   await expect(page.locator('.open-block-ref-link')).toHaveCount(1)
 
   await page.keyboard.press('ArrowUp', { delay: 10 })
-  await page.waitForTimeout(100)
+  await page.waitForSelector('.ls-block >> nth=0 >> textarea', { state: 'visible' })
+  await page.waitForTimeout(300) // the editor ignores Escape for 100ms after it has opened
   await page.keyboard.press('Escape')
   await expect(page.locator('.ls-block.selected')).toHaveCount(1)
   await page.keyboard.press(modKey + '+x', { delay: 10 })
