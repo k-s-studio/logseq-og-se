@@ -529,3 +529,70 @@ test('Renaming a page to an existing whiteboard name should be prohibited', asyn
 
   await expect(page.locator('.page-title input')).toHaveValue('My page')
 })
+
+// Without an arrow bound to the shape, nothing saves the board again after the conversion. The change
+// after it got lost then, depending on how many milliseconds the conversion took.
+async function convertAndColorShape(page: Page) {
+  await page.click('.nav-header .whiteboard')
+  await page.click('#tl-create-whiteboard')
+  await expect(page.locator('.whiteboard-page-title .title')).toContainText('Untitled')
+  await expect(page.locator('[data-type=Shape]')).toHaveCount(0)
+
+  // side by side, the context bar of the second one is below them
+  const bounds = (await (await page.waitForSelector('.logseq-tldraw')).boundingBox())!
+  for (const x of [105, 305]) {
+    await page.keyboard.type('wr')
+    await page.mouse.move(bounds.x + x, bounds.y + 305)
+    await page.mouse.down()
+    await page.mouse.move(bounds.x + x + 60, bounds.y + 365, { steps: 3 })
+    await page.mouse.up()
+    await page.keyboard.press('Escape')
+  }
+  await expect(page.locator('.logseq-tldraw .tl-box-container')).toHaveCount(2)
+
+  // the first one is at the back, and gets moved to the front by the conversion
+  await page.mouse.click(bounds.x + 135, bounds.y + 335)
+  await page.click('.tl-context-bar .tl-geometry-tools-pane-anchor')
+  await page.click('.tl-context-bar .tl-geometry-toolbar [data-tool=ellipse]')
+  await expect(page.locator('.logseq-tldraw .tl-ellipse-container')).toHaveCount(1)
+
+  await page.click('.tl-context-bar .tl-color-bg')
+  await page.click('.tl-context-bar .tl-color-palette .bg-red-500')
+  await expectEllipseColor(page, 'red')
+}
+
+async function expectEllipseColor(page: Page, color: string) {
+  await expect(page.locator('.logseq-tldraw .tl-ellipse-container ellipse:last-of-type'))
+    .toHaveAttribute('fill', `var(--ls-wb-background-color-${color})`)
+}
+
+async function deleteAllShapes(page: Page) {
+  // leave the color palette, which takes the keys, by a click on an empty part of the board
+  const bounds = (await page.locator('.logseq-tldraw').boundingBox())!
+  await page.mouse.click(bounds.x + 235, bounds.y + 205)
+  await expect(page.locator('.tl-context-bar')).toBeHidden()
+  await page.keyboard.press(`${modKey}+a`)
+  await page.keyboard.press('Delete')
+  await expect(page.locator('[data-type=Shape]')).toHaveCount(0)
+}
+
+test('undo only the color switch right after a shape conversion', async ({ page }) => {
+  await convertAndColorShape(page)
+  await page.keyboard.press(modKey + '+z')
+
+  await expectEllipseColor(page, 'default')
+  await expect(page.locator('.logseq-tldraw .tl-box-container')).toHaveCount(1)
+
+  await deleteAllShapes(page)
+})
+
+test('keep the color switch right after a shape conversion when the board is reopened', async ({ page }) => {
+  await convertAndColorShape(page)
+
+  await page.click('.nav-header .all-pages-nav a')
+  await expect(page.locator('.logseq-tldraw')).toHaveCount(0)
+  await page.evaluate(() => window.history.back())
+  await expectEllipseColor(page, 'red')
+
+  await deleteAllShapes(page)
+})

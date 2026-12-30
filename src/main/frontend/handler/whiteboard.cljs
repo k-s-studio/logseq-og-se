@@ -141,9 +141,12 @@
         new-id-nonces (set (map-indexed (fn [idx shape]
                                   (let [id (.-id shape)]
                                     {:id id
+                                     ;; Force saving a moved shape. The nonce of a shape starts at
+                                     ;; Date.now and is increased by each change, so a positive time
+                                     ;; may equal its next nonce, and that change would not be saved.
                                      :nonce (if (= idx (get shape-id->prev-index id))
                                               (.-nonce shape)
-                                              (js/Date.now))})) shapes))
+                                              (- (js/Date.now)))})) shapes))
         repo (state/get-current-repo)
         db-id-nonces (or
                       (get-in @*last-shapes-nonce [repo page-name])
