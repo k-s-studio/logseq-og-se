@@ -67,11 +67,13 @@
     :method "mcp_tagged_content"
     :args (fn [args] #js [(aget args "tag") (read-options args)])
     :config #js {:title "Get Tagged Content"
-                 :description (str "Name and content of all pages whose frontmatter tags contain a tag (or an alias of it). Inline #mentions don't make a page match. "
-                                   "With depth, also returns the non-blank pages they link to with #. "
+                 :description (str "Name and content of all pages whose frontmatter tags contain a tag (or an alias of it), or all of several tags. "
+                                   "Inline #mentions don't make a page match. "
+                                   "With depth, also returns the non-blank pages they link to with #, whatever their tags. "
                                    "Content is for reading: the frontmatter and block properties (key:: value lines) are removed, so it can differ from the file. "
                                    hidden-note)
-                 :inputSchema #js {:tag (-> (z/string) (.describe "Tag name, with or without #"))
+                 :inputSchema #js {:tag (-> (z/union #js [(z/string) (-> (z/array (z/string)) (.min 1))])
+                                             (.describe "Tag name, with or without #. An array of names returns only the pages that have all of these tags. For pages with any of several tags, call once per tag."))
                                    :depth (depth-schema)
                                    :maxChars (max-chars-schema)}}}
    {:name "getPageList"

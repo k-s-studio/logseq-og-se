@@ -60,6 +60,35 @@
   (testing "unknown tag"
     (is (= [] (:pages (mcp/tagged-content "nothing-here" {}))))))
 
+(deftest tagged-content-with-several-tags
+  (load-test-files
+   [(file "pages/both.md" "---" "tags: book, draft" "---" "" "- both #linked")
+    (file "pages/by alias.md" "---" "tags: [draft, books, extra]" "---" "" "- alias")
+    (file "pages/one.md" "---" "tags: book" "---" "" "- one #draft")
+    (file "pages/other.md" "---" "tags: draft" "---" "" "- other")
+    (file "pages/secret.md" "---" "tags: book, draft, whisper" "---" "" "- s")
+    (file "pages/linked.md" "- no tags")
+    (file "pages/book.md" "---" "alias: books" "---" "" "- about books")])
+  (testing "only pages with all tags, each through its aliases, in any order"
+    (is (= ["both" "by alias"] (summary (mcp/tagged-content ["book" "draft"] {}))))
+    (is (= ["both" "by alias"] (summary (mcp/tagged-content ["#draft" "[[Books]]"] {}))))
+    (is (= ["by alias"] (summary (mcp/tagged-content ["book" "draft" "extra"] {})))))
+  (testing "one tag in an array is the same as the tag alone"
+    (is (= (summary (mcp/tagged-content "book" {}))
+           (summary (mcp/tagged-content ["book"] {}))
+           (summary (mcp/tagged-content ["book" "books"] {})))))
+  (testing "nothing has an unknown tag"
+    (is (= [] (summary (mcp/tagged-content ["book" "nothing-here"] {})))))
+  (testing "linked pages don't need the tags"
+    (is (= ["both" "by alias" "linked"]
+           (summary (mcp/tagged-content ["book" "draft"] {:depth 1})))))
+  (testing "the tags come back the way they were given"
+    (is (= "book" (:tag (mcp/tagged-content "#Book" {}))))
+    (is (= ["book" "draft"] (:tag (mcp/tagged-content ["#Book" "draft"] {})))))
+  (testing "no tag at all is an error and not every page"
+    (is (thrown-with-msg? js/Error #"At least one tag" (mcp/tagged-content [] {})))
+    (is (thrown? js/Error (mcp/tagged-content ["book" " "] {})))))
+
 (deftest tagged-content-follows-hashtags
   (load-graph!)
   (testing "one level: # links only, skipping code, blank and missing pages, resolving aliases"
@@ -286,5 +315,7 @@
                     #js [#js {:content "a" :children #js [#js {:content "b"}]}])
           _ (is (= (date/today) (aget appended "page")))
           _ (is (= [["a" [["b" []]]]] (today-tree)))
+          tagged (mcp/api-tagged-content #js ["a" "b"] js/undefined)
+          _ (is (= ["a" "b"] (js->clj (aget tagged "tag"))))
           failed (mcp/api-journal "yesterday" js/undefined)]
     (is (re-find #"YYYY-MM-DD" (aget failed "error")))))

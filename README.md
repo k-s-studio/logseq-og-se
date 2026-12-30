@@ -49,7 +49,7 @@ Logseq OG 的個人客製化版本，沿用以 Markdown／Org 檔案儲存筆記
 |---|---|
 | `getGraphInfo` | 取得圖表路徑、檔名規則、今日日誌檔與綁定的 git 位置 |
 | `getPageList` | 列出有檔案的頁面的檔名、別名、上次更新時間，可依名稱或別名搜尋、篩選出非日誌 |
-| `getTaggedContent` | 查看 frontmatter 有特定標籤的所有頁面內容，經過清洗（去掉 frontmatter 與 `key::` 行），可展開 `#` 連結的頁面一起回傳 |
+| `getTaggedContent` | 查看 frontmatter 有特定標籤的所有頁面內容（可傳多個標籤取交集），經過清洗（去掉 frontmatter 與 `key::` 行），可展開 `#` 連結的頁面一起回傳 |
 | `getJournal` | 查看特定日期的日誌 |
 | `appendToTodayJournal` | 向當天日誌末尾追加巢狀區塊 |
 | `createPage` | 新增完整頁面；頁面、檔案或同名別名已存在時拒絕 |

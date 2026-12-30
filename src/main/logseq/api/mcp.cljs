@@ -3,6 +3,7 @@
   journal reads that follow # links, and writes that go through the editor and
   file handlers."
   (:require [cljs-bean.core :as bean]
+            [clojure.set :as set]
             [clojure.string :as string]
             [datascript.core :as d]
             [electron.ipc :as ipc]
@@ -278,22 +279,33 @@
       (update :pages (partial mapv #(select-keys % [:name :content :hiddenBlocks])))
       (update :omitted (partial mapv #(select-keys % [:name])))))
 
+(defn- pages-with-tag
+  "Set of [name id] of the pages whose frontmatter tags name `tag-name` or one of
+  its aliases"
+  [repo tag-name]
+  (if-let [tag-ids (seq (db-model/page-alias-set repo tag-name))]
+    (set (d/q '[:find ?name ?page
+                :in $ [?tag ...]
+                :where
+                [?page :block/tags ?tag]
+                [?page :block/name ?name]]
+              (conn/get-db repo)
+              tag-ids))
+    #{}))
+
 (defn tagged-content
-  "Pages whose frontmatter tags name `tag` or one of its aliases"
+  "Pages whose frontmatter tags name `tag` or one of its aliases. With several
+  tags in `tag`, the pages that have all of them."
   [tag opts]
   (let [repo (current-repo!)
-        tag-name (util/page-name-sanity-lc (clean-page-name tag))
-        tag-ids (db-model/page-alias-set repo tag-name)
-        seed-ids (when (seq tag-ids)
-                   (->> (d/q '[:find ?name ?page
-                               :in $ [?tag ...]
-                               :where
-                               [?page :block/tags ?tag]
-                               [?page :block/name ?name]]
-                             (conn/get-db repo)
-                             tag-ids)
-                        (sort-by first)
-                        (map second)))]
+        ->tag-name #(util/page-name-sanity-lc (clean-page-name %))
+        tag-name (if (sequential? tag) (mapv ->tag-name tag) (->tag-name tag))
+        tag-names (if (sequential? tag) tag-name [tag-name])
+        _ (when (empty? tag-names) (fail! "At least one tag is required."))
+        seed-ids (->> (map #(pages-with-tag repo %) tag-names)
+                      (apply set/intersection)
+                      (sort-by first)
+                      (map second))]
     (assoc (read-pages repo (hidden-names repo) seed-ids opts) :tag tag-name)))
 
 (defn- date->journal-day
@@ -501,7 +513,7 @@
 
 (defn api-tagged-content
   [tag opts]
-  (respond #(tagged-content tag (->clj opts))))
+  (respond #(tagged-content (->clj tag) (->clj opts))))
 
 (defn api-page-list
   [opts]
