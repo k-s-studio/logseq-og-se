@@ -66,16 +66,9 @@
   overflow: auto;
 }
 
-/* How much of a list in the left sidebar has been scrolled under its header */
-@property --ls-nav-scrolled-under {
-  syntax: "<length-percentage>";
-  inherits: false;
-  initial-value: 0;
-}
-
-@keyframes nav-scroll-under {
+@keyframes nav-item-fade {
   to {
-    --ls-nav-scrolled-under: 100%;
+    opacity: 0;
   }
 }
 
@@ -252,23 +245,29 @@
       display: none;
       min-height: 40px;
 
-      /* The sticky header has no background, so the items fade out right before they
-         get to its text. The inset is where that text ends when the header sticks. */
+      /* The sticky header has no background, so the text of an item fades out on its
+         way there. Its timeline starts when the top of the item is 34px below the top
+         of the container, right after it has started to move, and ends 30px later,
+         when it's behind the header. */
       @supports (animation-timeline: view()) {
-        /* Not a scroll container, view() has to find .nav-contents-container */
+        /* Not a scroll container, the timeline has to find .nav-contents-container */
         overflow: clip;
-        mask-image: linear-gradient(
-          to bottom,
-          transparent var(--ls-nav-scrolled-under),
-          #000 calc(var(--ls-nav-scrolled-under) + min(var(--ls-nav-scrolled-under), 10px))
-        );
-        /* No shorthand and no 0%: cssnano moves the first behind the timeline, which
-           resets it, and makes a plain 0 of the second, which is invalid here */
-        animation-name: nav-scroll-under;
-        animation-timing-function: linear;
-        animation-fill-mode: both;
-        animation-timeline: view(block 20px 0);
-        animation-range: exit-crossing;
+
+        li {
+          view-timeline-name: --nav-item;
+          view-timeline-inset: 34px 0;
+        }
+
+        .page-icon,
+        .page-title {
+          /* No shorthands: cssnano moves them behind the timeline, which resets it */
+          animation-name: nav-item-fade;
+          animation-timing-function: linear;
+          animation-fill-mode: both;
+          animation-timeline: --nav-item;
+          animation-range-start: exit-crossing;
+          animation-range-end: exit-crossing 30px;
+        }
       }
 
       ul {
