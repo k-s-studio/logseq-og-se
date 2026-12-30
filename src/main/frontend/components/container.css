@@ -66,6 +66,12 @@
   overflow: auto;
 }
 
+@keyframes nav-item-fade {
+  to {
+    opacity: 0;
+  }
+}
+
 .left-sidebar-inner {
   position: relative;
   height: 100%;
@@ -238,6 +244,31 @@
 
       display: none;
       min-height: 40px;
+
+      /* The sticky header has no background, so the text of an item fades out on its
+         way there. Its timeline starts when the top of the item is 34px below the top
+         of the container, right after it has started to move, and ends 30px later,
+         when it's behind the header. */
+      @supports (animation-timeline: view()) {
+        /* Not a scroll container, the timeline has to find .nav-contents-container */
+        overflow: clip;
+
+        li {
+          view-timeline-name: --nav-item;
+          view-timeline-inset: 34px 0;
+        }
+
+        .page-icon,
+        .page-title {
+          /* No shorthands: cssnano moves them behind the timeline, which resets it */
+          animation-name: nav-item-fade;
+          animation-timing-function: linear;
+          animation-fill-mode: both;
+          animation-timeline: --nav-item;
+          animation-range-start: exit-crossing;
+          animation-range-end: exit-crossing 30px;
+        }
+      }
 
       ul {
         list-style: none;
