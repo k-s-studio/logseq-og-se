@@ -66,6 +66,19 @@
   overflow: auto;
 }
 
+/* How much of a list in the left sidebar has been scrolled under its header */
+@property --ls-nav-scrolled-under {
+  syntax: "<length-percentage>";
+  inherits: false;
+  initial-value: 0;
+}
+
+@keyframes nav-scroll-under {
+  to {
+    --ls-nav-scrolled-under: 100%;
+  }
+}
+
 .left-sidebar-inner {
   position: relative;
   height: 100%;
@@ -238,6 +251,25 @@
 
       display: none;
       min-height: 40px;
+
+      /* The sticky header has no background, so the items fade out right before they
+         get to its text. The inset is where that text ends when the header sticks. */
+      @supports (animation-timeline: view()) {
+        /* Not a scroll container, view() has to find .nav-contents-container */
+        overflow: clip;
+        mask-image: linear-gradient(
+          to bottom,
+          transparent var(--ls-nav-scrolled-under),
+          #000 calc(var(--ls-nav-scrolled-under) + min(var(--ls-nav-scrolled-under), 10px))
+        );
+        /* No shorthand and no 0%: cssnano moves the first behind the timeline, which
+           resets it, and makes a plain 0 of the second, which is invalid here */
+        animation-name: nav-scroll-under;
+        animation-timing-function: linear;
+        animation-fill-mode: both;
+        animation-timeline: view(block 20px 0);
+        animation-range: exit-crossing;
+      }
 
       ul {
         list-style: none;
